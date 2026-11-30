@@ -33,7 +33,7 @@
         "maxChairs": 0,
         "allowPower": true
       },
-      "soldOut": false
+      "soldOut": true
     },
     {
       "id": "inner_1",
@@ -48,7 +48,7 @@
         "maxChairs": 0,
         "allowPower": true
       },
-      "soldOut": false
+      "soldOut": true
     },
     {
       "id": "inner_2",
@@ -63,7 +63,7 @@
         "maxChairs": 0,
         "allowPower": true
       },
-      "soldOut": false
+      "soldOut": true
     },
     {
       "id": "inner_prod_half",
@@ -79,7 +79,7 @@
         "maxChairs": 0,
         "allowPower": true
       },
-      "soldOut": false
+      "soldOut": true
     },
     {
       "id": "inner_prod_1",
@@ -95,7 +95,7 @@
         "maxChairs": 0,
         "allowPower": true
       },
-      "soldOut": false
+      "soldOut": true
     },
     {
       "id": "inner_prod_2",
@@ -111,7 +111,7 @@
         "maxChairs": 0,
         "allowPower": true
       },
-      "soldOut": false
+      "soldOut": true
     },
     {
       "id": "wall_half",
