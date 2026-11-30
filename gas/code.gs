@@ -447,6 +447,53 @@ function searchRepeaterRows(matchRow) {
 } // searchRepeaterRows end
 
 // ========================================
+// キャンセルした方の行の見分け方
+// ========================================
+// 「申込データ」のA列（座席番号）に入れる印。キャンセルした方の行は、この文字を入れて赤く塗る。
+// 「文字」と「赤い塗り」の両方があるときだけキャンセルとみなす（片方だけの行はこれまでどおり有効な申込）。
+const CANCELLED_MARK = 'キャンセル';
+
+/**
+ * 背景色（getBackgrounds が返す "#rrggbb"）が赤系か。
+ * 純赤（#ff0000）のほか、濃い赤〜中くらいの赤（#cc0000・#990000・#e06666 など）を含める。
+ * 薄いピンク（#f4cccc）・オレンジ・黄色・白（色なし）は赤とみなさない。
+ */
+function isRedBackground(color) {
+  const m = String(color || '').trim().match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+  if (!m) return false;
+
+  const r = parseInt(m[1], 16);
+  const g = parseInt(m[2], 16);
+  const b = parseInt(m[3], 16);
+  return r >= 128 && g <= r * 0.5 && b <= r * 0.5;
+}
+
+// A列のセルの値と背景色から、キャンセルした方の行か（「キャンセル」を含み、かつ赤く塗られている）
+function isCancelledSeatCell(value, background) {
+  const text = value === undefined || value === null ? '' : String(value);
+  return text.indexOf(CANCELLED_MARK) > -1 && isRedBackground(background);
+}
+
+/**
+ * 「申込データ」の firstRow 行目から numRows 行分について、キャンセルした方の行かを行ごとに返す（true/false の配列）。
+ * 見るのはA列だけ（値と背景色を1回ずつ読む）。
+ * 読めなかったときは、すべて有効な申込として扱う（枠を空けすぎない側に倒す）。
+ */
+function readCancelledRowFlags(sheet, firstRow, numRows) {
+  if (numRows < 1) return [];
+
+  try {
+    const range = sheet.getRange(firstRow, 1, numRows, 1);
+    const values = range.getValues();
+    const backgrounds = range.getBackgrounds();
+    return values.map((row, i) => isCancelledSeatCell(row[0], backgrounds[i][0]));
+  } catch (e) {
+    console.warn('readCancelledRowFlags: キャンセル行の判定に失敗（すべて有効な申込として扱います） ' + e.message);
+    return new Array(numRows).fill(false);
+  }
+}
+
+// ========================================
 // 出展者一覧取得（管理画面用）
 // ========================================
 function getExhibitorList(spreadsheetId) {
@@ -496,7 +543,13 @@ function getExhibitorList(spreadsheetId) {
     
     const exhibitors = [];
     
+    // キャンセルした方（A列に「キャンセル」＋赤塗り）は一覧に出さない。
+    // id は行インデックスのまま（確認メール再送・画像生成が行で指定するため、詰めずに飛ばす）
+    const cancelled = readCancelledRowFlags(sheet, 2, data.length - 1);
+
     for (let i = 1; i < data.length; i++) {
+      if (cancelled[i - 1]) continue;
+
       const row = data[i];
       const exhibitorName = getCell(row, idx.exhibitorName);
       
@@ -540,7 +593,7 @@ const EVENT_BOOTH_COLUMN_INDEX = 8;
  * イベント用スプレッドシートの「申込データ」を、出展ブースごとに数える。
  *
  * 定員の判定と、申込フォームの残枠表示に使う。キャンセル待ちは別シートなので数えない。
- * キャンセルが出たら行を消す（または別のシートへ移す）と、その分の枠が空く。
+ * キャンセルが出たら、A列に「キャンセル」と入れて行を赤く塗る（行を消す・別のシートへ移すのでもよい）と、その分の枠が空く。
  * シートに残っているのはブースの表示名（config.json の booths[].name）なので、名前ごとに返す。
  */
 function countApplicationsByBooth(spreadsheetId) {
@@ -554,7 +607,12 @@ function countApplicationsByBooth(spreadsheetId) {
   const found = headers.indexOf('出展ブース');
   const col = (found > -1 ? found : EVENT_BOOTH_COLUMN_INDEX) + 1;
 
-  sheet.getRange(2, col, sheet.getLastRow() - 1, 1).getValues().forEach(row => {
+  const numRows = sheet.getLastRow() - 1;
+  const cancelled = readCancelledRowFlags(sheet, 2, numRows);
+
+  sheet.getRange(2, col, numRows, 1).getValues().forEach((row, i) => {
+    if (cancelled[i]) return;
+
     const name = String(row[0] || '').trim();
     if (name) counts[name] = (counts[name] || 0) + 1;
   });
@@ -599,7 +657,8 @@ function workshopSlotKey(text) {
 /**
  * 「申込データ」でワークショップの時間帯を押さえている出展者を、時間帯ごとに返す。{ "11:00": ["出展名"] }
  * 時刻で始まる行だけを数える（キャンセル待ちの「希望：…」は数えない）。
- * 事務局が行を消す・時間帯を空欄にすると、その枠が空く。
+ * キャンセルした方の行（A列に「キャンセル」＋赤塗り）は、時間帯が残っていても数えない。
+ * 事務局が行を消す・時間帯を空欄にするのでも、その枠が空く。
  */
 function listWorkshopReservations(spreadsheetId) {
   const ss = SpreadsheetApp.openById(spreadsheetId || CONFIG.SPREADSHEET_ID);
@@ -616,8 +675,11 @@ function listWorkshopReservations(spreadsheetId) {
   const numRows = sheet.getLastRow() - 1;
   const slots = sheet.getRange(2, slotIdx + 1, numRows, 1).getValues();
   const names = nameIdx > -1 ? sheet.getRange(2, nameIdx + 1, numRows, 1).getValues() : [];
+  const cancelled = readCancelledRowFlags(sheet, 2, numRows);
 
   slots.forEach((row, i) => {
+    if (cancelled[i]) return;
+
     const key = workshopSlotKey(row[0]);
     if (!key) return;
     const name = names[i] ? String(names[i][0] || '').trim() : '';
