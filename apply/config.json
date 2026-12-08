@@ -33,7 +33,8 @@
         "maxChairs": 0,
         "allowPower": true
       },
-      "soldOut": true
+      "soldOut": false,
+      "capacity": 84
     },
     {
       "id": "inner_1",
