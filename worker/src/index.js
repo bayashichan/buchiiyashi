@@ -1362,8 +1362,12 @@ async function handleFormSubmission(request, env, corsHeaders) {
 
         // 申込内容をLINEでも本人へ通知する（メールと二本立て。失敗しても申込は成功扱い）。
         // GASが受け付けなかった申込に「受け付けました」と送らないよう、成功したときだけ送る。
+        // 備考欄に書き込みがあれば、見逃さないよう運営のLINEグループにも知らせる（こちらも失敗しても申込は成功扱い）。
         if (gasResult && gasResult.success) {
-            await sendLineConfirmation(data, gasResult, env);
+            await Promise.all([
+                sendLineConfirmation(data, gasResult, env),
+                notifyStaffOfNotes(data, env)
+            ]);
         }
 
         // LINE用の本文はWorkerで送るためのもの。ブラウザへは返さない
@@ -1802,9 +1806,81 @@ async function sendLineConfirmation(data, gasResult, env) {
         return false;
     }
 
-    const body = JSON.stringify({
+    return pushLineText({
         to: data.lineUserId,
-        messages: [{ type: 'text', text: selectLineConfirmationText(data, gasResult) }]
+        text: selectLineConfirmationText(data, gasResult),
+        token: env.LINE_CHANNEL_ACCESS_TOKEN,
+        label: 'LINE通知',
+        // 案内はメールで届いているので、送れなくても困らない
+        forbiddenReason: '友だち未追加またはブロック中'
+    });
+}
+
+/**
+ * 備考欄に書き込みのある申込を、運営のLINEグループへ知らせる。
+ *
+ * 備考には質問が書かれることが多いが、スプレッドシートや管理者メールだけだと見逃しやすいため。
+ * 送るのは、イベントの公式LINEとは別の運営用ボット（LINEおまとめボット君）。
+ * ボット君はすでにグループに参加していて、Webhookはボット君のGASが使っているので、
+ * ここではWebhookを使わず、ボット君のトークンでグループへpushするだけにする。
+ *
+ * 送れない条件（設定がない・備考が空）は例外にせずスキップする。ここでの失敗は申込受付を巻き添えにしない。
+ * 届いたら true、送らなかった・送れなかったら false を返す。
+ */
+async function notifyStaffOfNotes(data, env) {
+    const text = buildStaffNotesNotification(data);
+    if (!text) return false;
+
+    if (!env.STAFF_LINE_BOT_TOKEN || !env.STAFF_LINE_GROUP_ID) {
+        console.log('運営グループへの備考通知: STAFF_LINE_BOT_TOKEN または STAFF_LINE_GROUP_ID が未設定のためスキップ');
+        return false;
+    }
+
+    return pushLineText({
+        to: env.STAFF_LINE_GROUP_ID,
+        text,
+        token: env.STAFF_LINE_BOT_TOKEN,
+        label: '運営グループへの備考通知',
+        forbiddenReason: 'ボットがグループにいない、またはグループIDが違う'
+    });
+}
+
+/**
+ * 運営のLINEグループへ送る、備考欄のお知らせの本文。備考が空なら空文字（送らない）。
+ * 返事をするのに必要な連絡先も一緒に載せる。
+ */
+export function buildStaffNotesNotification(data) {
+    const notes = String(data.notes || '').trim();
+    if (!notes) return '';
+
+    // 出展名はスライド用に改行を入れられるので、1行にまとめる
+    const oneLine = value => String(value || '').replace(/\s+/g, ' ').trim() || '-';
+
+    const text = [
+        data.waitlist === '1'
+            ? '【申込の備考欄に書き込みがありました（キャンセル待ち）】'
+            : '【申込の備考欄に書き込みがありました】',
+        `出展名：${oneLine(data.exhibitorName)}`,
+        `お名前：${oneLine(data.name)}`,
+        `ブース：${oneLine(data.boothName)}`,
+        `メール：${oneLine(data.email)}`,
+        `電話：${oneLine(data.phoneNumber)}`,
+        '',
+        '▼ 備考',
+        notes
+    ].join('\n');
+
+    return text.length > LINE_TEXT_MAX ? text.slice(0, LINE_TEXT_MAX - 1) + '…' : text;
+}
+
+/**
+ * Messaging APIのpushでテキストを1通送る。届いたら true、送れなかったら false（例外にしない）。
+ * 一時的な失敗（429・5xx・通信エラー）のときだけ、少し待って1回だけ再送する。
+ */
+async function pushLineText({ to, text, token, label, forbiddenReason }) {
+    const body = JSON.stringify({
+        to,
+        messages: [{ type: 'text', text }]
     });
 
     // 同じリトライキーで送る限り、LINE側が重複配信を防いでくれる
@@ -1816,34 +1892,34 @@ async function sendLineConfirmation(data, gasResult, env) {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${env.LINE_CHANNEL_ACCESS_TOKEN}`,
+                    'Authorization': `Bearer ${token}`,
                     'X-Line-Retry-Key': retryKey,
                 },
                 body
             });
 
             if (response.ok) {
-                console.log('LINE通知: 送信成功');
+                console.log(`${label}: 送信成功`);
                 return true;
             }
 
             const errorText = await response.text();
 
-            // 友だち未追加・ブロック中。再送しても結果は変わらない（案内はメールで届いている）
+            // 送り先に届けられない。再送しても結果は変わらない
             if (response.status === 403) {
-                console.warn(`LINE通知: 友だち未追加またはブロック中のため送信できません: ${errorText}`);
+                console.warn(`${label}: ${forbiddenReason}のため送信できません: ${errorText}`);
                 return false;
             }
 
             // 認証エラーやリクエスト不備は再送しても直らない
             if (response.status !== 429 && response.status < 500) {
-                console.error(`LINE通知に失敗: ${response.status} ${errorText}`);
+                console.error(`${label}に失敗: ${response.status} ${errorText}`);
                 return false;
             }
 
-            console.warn(`LINE通知が一時的に失敗 (${attempt}回目): ${response.status} ${errorText}`);
+            console.warn(`${label}が一時的に失敗 (${attempt}回目): ${response.status} ${errorText}`);
         } catch (error) {
-            console.warn(`LINE通知でエラー (${attempt}回目):`, error);
+            console.warn(`${label}でエラー (${attempt}回目):`, error);
         }
 
         // 一時的な失敗のときだけ、少し待って1回だけ再送する
@@ -1852,7 +1928,7 @@ async function sendLineConfirmation(data, gasResult, env) {
         }
     }
 
-    console.error('LINE通知: リトライしても送信できませんでした');
+    console.error(`${label}: リトライしても送信できませんでした`);
     return false;
 }
 
