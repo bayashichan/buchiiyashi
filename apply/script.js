@@ -2353,6 +2353,7 @@ function fillFormWithData(data) {
 
         if (reuseOption && prevImg && hiddenUrl) {
             reuseOption.classList.remove('hidden');
+            document.getElementById('prevPhotoUnavailable')?.classList.add('hidden');
 
             // Google DriveのURLを表示可能な形式に変換
             // 形式: https://lh3.googleusercontent.com/d/FILE_ID
@@ -2367,13 +2368,8 @@ function fillFormWithData(data) {
                 console.log('Converted Preview URL:', displayUrl); // デバッグ用
             }
 
+            prevImg.onerror = disablePreviousPhoto;
             prevImg.src = displayUrl;
-            prevImg.onerror = function () {
-                // 画像読み込みエラー時の代替表示
-                this.style.display = 'none';
-                this.parentElement.insertAdjacentHTML('beforeend',
-                    '<p class="text-sm text-gray-500">（プレビュー表示できません。前回の写真は使用可能です）</p>');
-            };
             hiddenUrl.value = imageUrl; // 元のURLを保持
         }
     }
@@ -2418,6 +2414,20 @@ function fillFormWithData(data) {
     document.querySelectorAll('textarea, input[type="text"]').forEach(input => {
         input.dispatchEvent(new Event('input'));
     });
+}
+
+// 前回の写真を読み込めない（削除された・共有が制限された）ときは、引き継がずに選び直していただく。
+// 開けないURLのまま申し込まれると、カタログやSNS用の画像に写真を入れられないため
+function disablePreviousPhoto() {
+    document.getElementById('reusePhotoOption').classList.add('hidden');
+    document.getElementById('prevPhotoUnavailable')?.classList.remove('hidden');
+    document.getElementById('profileImageUrl').value = '';
+
+    const checkbox = document.getElementById('usePreviousPhoto');
+    if (checkbox.checked) {
+        checkbox.checked = false;
+        togglePhotoUpload();
+    }
 }
 
 // 写真再利用トグル
