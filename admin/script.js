@@ -10,6 +10,7 @@ let config = null;
 let authToken = null;
 let exhibitors = []; // 出展者一覧
 let currentGeneratedResults = []; // 現在の画像生成結果保持用
+let gasSupportsParallelImages = false; // GASが画像生成の同時実行に対応しているか（出展者一覧の応答で分かる）
 
 // DOM要素
 const loginScreen = document.getElementById('loginScreen');
@@ -1153,6 +1154,7 @@ async function loadExhibitors() {
 
         if (result.success && result.exhibitors) {
             exhibitors = result.exhibitors;
+            gasSupportsParallelImages = result.parallelImages === true;
             // 行番号をIDに使っているため、読み込み直したら選択はリセットする
             resendSelectedIds = new Set();
             renderExhibitorList();
@@ -1247,6 +1249,66 @@ async function generateAllImages() {
     await generateImages(allIds);
 }
 
+// 画像生成の投げ方。size: 1回に頼む人数、parallel: 同時に投げる数。
+// GASは1回の中でテンプレートのコピー・保存を1度で済ませるので、まとめるほど速い。
+// ただし1回が長くなりすぎると途中で切れ、同時に投げすぎるとGoogleに断られるため、この数に抑える。
+const IMAGE_BATCH_PARALLEL = { size: 5, parallel: 3 };
+// GASを更新する前（同時に投げるとロック待ちで失敗する）は、これまでどおり1つずつ投げる
+const IMAGE_BATCH_SERIAL = { size: 3, parallel: 1 };
+
+/**
+ * items を size 件ずつに分け、同時に parallel 個まで worker(まとまり) を動かす。すべて終わるまで待つ。
+ */
+async function runInBatches(items, { size, parallel }, worker) {
+    const batches = [];
+    for (let i = 0; i < items.length; i += size) {
+        batches.push(items.slice(i, i + size));
+    }
+
+    let next = 0;
+    const runner = async () => {
+        while (next < batches.length) {
+            await worker(batches[next++]);
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(parallel, batches.length) }, runner));
+}
+
+// 1まとまり分の画像生成を頼む。通信ごと失敗しても例外にせず、全員分の失敗として返す（ほかのまとまりを止めないため）
+async function requestImageBatch(ids, payload) {
+    const failAll = (message) => ids.map(id => ({
+        exhibitorId: id,
+        exhibitorName: exhibitors.find(ex => ex.id === id)?.exhibitorName || `ID ${id}`,
+        success: false,
+        error: message
+    }));
+
+    try {
+        const response = await fetch(`${API_BASE}/api/admin/generate-batch-images`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${authToken}`
+            },
+            body: JSON.stringify({ ...payload, exhibitorIds: ids })
+        });
+        const result = await response.json();
+        if (result.success) return result.results || [];
+
+        console.error('Chunk generation error:', result.error);
+        return failAll(result.error || '不明なエラー');
+    } catch (error) {
+        console.error('Chunk generation error:', error);
+        return failAll(error.message);
+    }
+}
+
+// 所要時間の表示（例: 1分23秒）
+function formatElapsed(ms) {
+    const seconds = Math.round(ms / 1000);
+    return seconds < 60 ? `${seconds}秒` : `${Math.floor(seconds / 60)}分${seconds % 60}秒`;
+}
+
 // 画像生成実行
 async function generateImages(exhibitorIds) {
     const imageType = document.getElementById('imageType').value;
@@ -1265,13 +1327,15 @@ async function generateImages(exhibitorIds) {
 
     showLoading();
     const statusDiv = document.getElementById('imageGenerationStatus');
-    
-    // タイムアウト回避のためのチャンク設定
-    const CHUNK_SIZE = 3;
+    const startedAt = Date.now();
     const totalCount = exhibitorIds.length;
-    let completedCount = 0;
-    let successCount = 0;
-    let failCount = 0;
+    const batchPlan = gasSupportsParallelImages ? IMAGE_BATCH_PARALLEL : IMAGE_BATCH_SERIAL;
+    const payload = {
+        templateId,
+        imageType,
+        spreadsheetId: document.getElementById('currentSpreadsheetId')?.value,
+        options: { keepSlide }
+    };
     
     // 結果保持用配列と表示エリアをクリア
     currentGeneratedResults = [];
@@ -1281,49 +1345,41 @@ async function generateImages(exhibitorIds) {
     const downloadGroup = document.getElementById('downloadAllGroup');
     if (downloadGroup) downloadGroup.style.display = 'none';
 
+    const resultsById = new Map();
+    const countSuccess = () => [...resultsById.values()].filter(r => r.success).length;
+    const showProgress = (label) => {
+        statusDiv.innerHTML = `⏳ ${label} (${resultsById.size}/${totalCount}件終了)<br><small style="color:red;">※画面を閉じないでください</small>`;
+    };
+
     try {
-        // チャンクごとにバッチ処理としてリクエストを送信
-        for (let i = 0; i < totalCount; i += CHUNK_SIZE) {
-            const chunkIds = exhibitorIds.slice(i, i + CHUNK_SIZE);
-            statusDiv.innerHTML = `⏳ 画像を生成中... (${completedCount}/${totalCount}件終了)<br><small style="color:red;">※画面を閉じないでください</small>`;
-            
-            const response = await fetch(`${API_BASE}/api/admin/generate-batch-images`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${authToken}`
-                },
-                body: JSON.stringify({
-                    templateId,
-                    exhibitorIds: chunkIds,
-                    imageType,
-                    spreadsheetId: document.getElementById('currentSpreadsheetId')?.value,
-                    options: { keepSlide }
-                })
+        showProgress('画像を生成中...');
+        await runInBatches(exhibitorIds, batchPlan, async (ids) => {
+            const results = await requestImageBatch(ids, payload);
+            results.forEach(r => resultsById.set(r.exhibitorId, r));
+            // できた分から順次表示する（失敗した分は、やり直した後に出す）
+            appendGeneratedImages(results.filter(r => r.success));
+            showProgress('画像を生成中...');
+        });
+
+        // 失敗した分だけ、1人ずつやり直す（混み合って断られた分は、これでたいてい通る）。
+        // 1件も成功していないときは設定の誤りなので、人数分くり返さずにそのまま知らせる
+        const failedIds = exhibitorIds.filter(id => resultsById.get(id)?.success === false);
+        if (failedIds.length > 0 && (countSuccess() > 0 || failedIds.length <= batchPlan.size)) {
+            showProgress(`うまくいかなかった${failedIds.length}件をやり直しています...`);
+            await runInBatches(failedIds, { size: 1, parallel: batchPlan.parallel }, async (ids) => {
+                const results = await requestImageBatch(ids, payload);
+                results.forEach(r => resultsById.set(r.exhibitorId, r));
             });
-
-            const result = await response.json();
-
-            if (result.success) {
-                successCount += result.succeeded;
-                failCount += result.failed;
-                
-                // 生存結果を保持
-                if (result.results) {
-                    currentGeneratedResults.push(...result.results);
-                }
-                
-                // 順次画面に結果を追加表示する
-                appendGeneratedImages(result.results || []);
-            } else {
-                console.error('Chunk generation error:', result.error);
-                failCount += chunkIds.length;
-            }
-            
-            completedCount += chunkIds.length;
         }
 
-        statusDiv.innerHTML = `✅ 完了: ${successCount}件成功, ${failCount}件失敗`;
+        // 同時に生成すると終わる順がばらつくので、選んだ順（申込順）に並べ直す。
+        // スライドURL一覧・スライドの結合もこの順になる
+        currentGeneratedResults = exhibitorIds.map(id => resultsById.get(id)).filter(Boolean);
+        if (container) container.innerHTML = '';
+        appendGeneratedImages(currentGeneratedResults);
+
+        const successCount = countSuccess();
+        statusDiv.innerHTML = `✅ 完了: ${successCount}件成功, ${currentGeneratedResults.length - successCount}件失敗（所要時間 ${formatElapsed(Date.now() - startedAt)}）`;
         
         // 結果が1件以上あれば一括DLボタン群を表示
         if (currentGeneratedResults.length > 0) {
@@ -1550,13 +1606,13 @@ async function combineGeneratedSlides() {
         return;
     }
 
-    // URLからIDを抽出
-    const presentationIds = successfulResults.map(r => {
+    // URLからIDを抽出。1つのファイルに複数人のスライドが入っているので、どのスライドか（slideId）も一緒に渡す
+    const slides = successfulResults.map(r => {
         const match = r.presentationUrl.match(/\/d\/([a-zA-Z0-9_-]+)/);
-        return match ? match[1] : null;
-    }).filter(id => id !== null);
+        return match ? { presentationId: match[1], slideId: r.slideId || '' } : null;
+    }).filter(slide => slide !== null);
 
-    if (presentationIds.length === 0) {
+    if (slides.length === 0) {
         alert('有効なスライドIDが見つかりませんでした。');
         return;
     }
@@ -1586,7 +1642,7 @@ async function combineGeneratedSlides() {
             body: JSON.stringify({
                 action: 'combine_presentations_init',
                 title: title,
-                sourceId: presentationIds[0]
+                sourceId: slides[0].presentationId
             })
         });
 
@@ -1607,9 +1663,9 @@ async function combineGeneratedSlides() {
         const CHUNK_SIZE = 5;
         let successCount = 0;
         
-        for (let i = 0; i < presentationIds.length; i += CHUNK_SIZE) {
-            const chunk = presentationIds.slice(i, i + CHUNK_SIZE);
-            btn.innerHTML = `⏳ 結合中... (${successCount}/${presentationIds.length}件完了)`;
+        for (let i = 0; i < slides.length; i += CHUNK_SIZE) {
+            const chunk = slides.slice(i, i + CHUNK_SIZE);
+            btn.innerHTML = `⏳ 結合中... (${successCount}/${slides.length}件完了)`;
             
             const appendResponse = await fetch(`${API_BASE}/api/admin/combine-presentations`, {
                 method: 'POST',
@@ -1620,7 +1676,8 @@ async function combineGeneratedSlides() {
                 body: JSON.stringify({
                     action: 'combine_presentations_append',
                     targetId: targetId,
-                    presentationIds: chunk
+                    presentationIds: chunk.map(slide => slide.presentationId),
+                    slideIds: chunk.map(slide => slide.slideId)
                 })
             });
 
