@@ -205,6 +205,9 @@ function doGet(e) {
     if (action === 'get_exhibitors') {
       const spreadsheetId = e.parameter.spreadsheetId || CONFIG.SPREADSHEET_ID;
       const result = getExhibitorList(spreadsheetId);
+      // 画像生成を同時に投げてよいことを管理画面へ知らせる印。
+      // 画像生成をロックの中で動かしていた古いデプロイは返さないので、管理画面は1つずつ投げる
+      result.parallelImages = true;
 
       return ContentService
         .createTextOutput(JSON.stringify(result))
@@ -763,25 +766,96 @@ function parseSnsLinks(str) {
   return result;
 }
 
+// POSTされた内容を1つのオブジェクトにまとめる（JSONで届いたものは展開して重ねる）
+function parsePostParams(e) {
+  const params = e.parameter || {};
+  if (!e.postData || !e.postData.contents) return params;
+
+  try {
+    return { ...params, ...JSON.parse(e.postData.contents) };
+  } catch (err) {
+    // JSONパースエラー時は無視（通常のparamsのみ使用）
+    console.warn('JSON parse error:', err);
+    return params;
+  }
+}
+
+/**
+ * スライド・画像を作る action を処理して結果を返す。該当しない action なら null。
+ *
+ * doPost のスクリプトロックの外で呼ぶ。1回に数十秒かかるため、ロックの中で動かすと、
+ * その間に届いた申込がロック待ち（30秒）で失敗し、画像生成どうしも同時に動かせない。
+ * どれも申込データを読むだけで書き換えないので、ロックは要らない。
+ */
+function handleSlideAction(params) {
+  switch (params.action) {
+    // 画像生成アクション
+    case 'generate_image': {
+      const { templateId, exhibitorData, imageType, options } = params;
+      if (!templateId || !exhibitorData || !imageType) {
+        throw new Error('templateId, exhibitorData, imageType are required');
+      }
+      return generateExhibitorImage(templateId, exhibitorData, imageType, options || {});
+    }
+
+    // 一括画像生成アクション
+    case 'generate_batch_images': {
+      const { templateId, exhibitorIds, imageType, spreadsheetId, options } = params;
+      if (!templateId || !imageType) {
+        throw new Error('templateId, imageType are required');
+      }
+      return generateBatchImages(templateId, exhibitorIds || [], imageType, spreadsheetId, options || {});
+    }
+
+    // スライドテンプレート作成アクション
+    case 'create_slide_template': {
+      if (!params.templateType) throw new Error('templateType is required');
+      return createSlideTemplatePresentation(params.templateType);
+    }
+
+    // スライド結合アクション
+    case 'combine_presentations': {
+      const { presentationIds, title } = params;
+      if (!presentationIds || !Array.isArray(presentationIds)) {
+        throw new Error('presentationIds array is required');
+      }
+      return combinePresentations(presentationIds, title || '結合されたスライド');
+    }
+
+    case 'combine_presentations_init':
+      return combinePresentationsInit(params.title || '結合されたスライド', params.sourceId);
+
+    case 'combine_presentations_append':
+      return combinePresentationsAppend(params.targetId, params.presentationIds, params.slideIds);
+
+    case 'combine_presentations_cleanup':
+      return combinePresentationsCleanup(params.targetId);
+
+    default:
+      return null;
+  }
+}
+
 // データ受信 (doPost)
 function doPost(e) {
+  const params = parsePostParams(e);
+
+  try {
+    const slideResult = handleSlideAction(params);
+    if (slideResult) {
+      return ContentService
+        .createTextOutput(JSON.stringify(slideResult))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+  } catch (error) {
+    return ContentService
+      .createTextOutput(JSON.stringify({ success: false, error: error.message }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(30000); // 30秒ロック
-    
-    // データ解析
-    let params = e.parameter || {};
-    
-    // JSONリクエストの場合はパースしてマージ
-    if (e.postData && e.postData.contents) {
-      try {
-        const jsonParams = JSON.parse(e.postData.contents);
-        params = { ...params, ...jsonParams };
-      } catch (err) {
-        // JSONパースエラー時は無視（通常のparamsのみ使用）
-        console.warn('JSON parse error:', err);
-      }
-    }
     
     // スプレッドシート作成アクション
     if (params.action === 'create_spreadsheet') {
@@ -810,77 +884,6 @@ function doPost(e) {
         .setMimeType(ContentService.MimeType.JSON);
     }
     
-    // 画像生成アクション
-    if (params.action === 'generate_image') {
-      const { templateId, exhibitorData, imageType } = params;
-      if (!templateId || !exhibitorData || !imageType) {
-        throw new Error('templateId, exhibitorData, imageType are required');
-      }
-      
-      const result = generateExhibitorImage(templateId, exhibitorData, imageType);
-      
-      return ContentService
-        .createTextOutput(JSON.stringify(result))
-        .setMimeType(ContentService.MimeType.JSON);
-    }
-    
-    // 一括画像生成アクション
-    if (params.action === 'generate_batch_images') {
-      const { templateId, exhibitorIds, imageType, spreadsheetId } = params;
-      if (!templateId || !imageType) {
-        throw new Error('templateId, imageType are required');
-      }
-      
-      const result = generateBatchImages(templateId, exhibitorIds || [], imageType, spreadsheetId);
-      
-      return ContentService
-        .createTextOutput(JSON.stringify(result))
-        .setMimeType(ContentService.MimeType.JSON);
-    }
-    
-    // スライドテンプレート作成アクション
-    if (params.action === 'create_slide_template') {
-      const { templateType } = params;
-      if (!templateType) {
-        throw new Error('templateType is required');
-      }
-      
-      const result = createSlideTemplatePresentation(templateType);
-      
-      return ContentService
-        .createTextOutput(JSON.stringify(result))
-        .setMimeType(ContentService.MimeType.JSON);
-    }
-    
-    // スライド結合アクション
-    if (params.action === 'combine_presentations') {
-      const { presentationIds, title } = params;
-      if (!presentationIds || !Array.isArray(presentationIds)) {
-        throw new Error('presentationIds array is required');
-      }
-      
-      const result = combinePresentations(presentationIds, title || '結合されたスライド');
-      
-      return ContentService
-        .createTextOutput(JSON.stringify(result))
-        .setMimeType(ContentService.MimeType.JSON);
-    }
-
-    if (params.action === 'combine_presentations_init') {
-      const result = combinePresentationsInit(params.title || '結合されたスライド', params.sourceId);
-      return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
-    }
-
-    if (params.action === 'combine_presentations_append') {
-      const result = combinePresentationsAppend(params.targetId, params.presentationIds);
-      return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
-    }
-
-    if (params.action === 'combine_presentations_cleanup') {
-      const result = combinePresentationsCleanup(params.targetId);
-      return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
-    }
-
     // GASプロジェクトの自己更新アクション（管理画面のデプロイボタン）
     if (params.action === 'self_update') {
       const result = selfUpdateFromRepo(params.accessToken);
@@ -3450,91 +3453,163 @@ function getSlideBackgroundImage(presentationId) {
 // ========================================
 
 /**
- * テンプレートスライドから出展者画像を生成
+ * テンプレートスライドから出展者1人分の画像を生成
  * @param {string} templateId - テンプレートスライドのID
  * @param {Object} exhibitorData - 出展者データ
  * @param {string} imageType - 画像タイプ (earlySns, lateSns, venue)
  * @param {Object} options - オプション { keepSlide: boolean }
- * @returns {Object} 結果 { success, imageUrl, error, presentationUrl }
+ * @returns {Object} 結果 { success, imageUrl, error, presentationUrl, slideId }
  */
 function generateExhibitorImage(templateId, exhibitorData, imageType, options = {}) {
+  return generateImagesFromTemplate(templateId, [exhibitorData], imageType, options)[0];
+}
+
+/**
+ * テンプレートのコピー1つで、出展者全員分の画像をまとめて生成する。
+ *
+ * 時間がかかるのは「ファイルのコピー・開く・保存・書き出し」なので、人数分くり返さない。
+ * コピーは1回だけにして、その中でスライドを人数分に複製して書き込み、書き出しは同時に行う。
+ *
+ * @returns {Object[]} exhibitors と同じ並びの結果 { success, imageUrl, error, presentationUrl, slideId }
+ */
+function generateImagesFromTemplate(templateId, exhibitors, imageType, options = {}) {
+  let copiedFile = null;
+  let results = [];
+
   try {
     // 1. テンプレートをコピー
-    const templateFile = DriveApp.getFileById(templateId);
-    const copyName = `temp_${exhibitorData.exhibitorName}_${imageType}_${Date.now()}`;
+    const others = exhibitors.length > 1 ? `ほか${exhibitors.length - 1}名` : '';
+    const copyName = `temp_${exhibitors[0].exhibitorName}${others}_${imageType}_${Date.now()}`;
     // コピー先を指定しないと元のテンプレートと同じフォルダに作られる。テンプレートが別アカウントの
     // マイドライブにあると書き込めず「Access denied: DriveApp」になるため、実行アカウント自身のマイドライブに作る
-    const copiedFile = templateFile.makeCopy(copyName, DriveApp.getRootFolder());
+    copiedFile = DriveApp.getFileById(templateId).makeCopy(copyName, DriveApp.getRootFolder());
     const copiedId = copiedFile.getId();
-    
-    // 2. スライドを開く
+
+    // 2. 1枚目を人数分に複製（書き込む前に行う。直前の複製を複製するので、並びは出展者の順になる）
     const presentation = SlidesApp.openById(copiedId);
-    const slides = presentation.getSlides();
-    
+    const slides = presentation.getSlides().slice(0, 1);
     if (slides.length === 0) {
       throw new Error('テンプレートにスライドがありません');
     }
-    
-    const slide = slides[0];
-    
-    // 3. テキストプレースホルダーを置換
-    const placeholders = {
-      // 申込者が改行位置を指定していれば、その表記でスライドに入れる
-      '{{出展名}}': exhibitorData.exhibitorNameSlide || exhibitorData.exhibitorName || '',
-      '{{メニュー}}': exhibitorData.menuName || '',
-      '{{一言PR}}': exhibitorData.shortPR || '',
-      '{{座席番号}}': exhibitorData.seatNumber || '',
-      '{{自己紹介}}': exhibitorData.selfIntro || ''
-    };
-    
-    replaceTextInSlide(slide, placeholders);
-    
-    // 4. プロフィール画像を挿入（プレースホルダーシェイプがあれば）
-    if (exhibitorData.photoUrl) {
-      insertProfileImageInSlide(slide, exhibitorData.photoUrl);
+    while (slides.length < exhibitors.length) {
+      slides.push(slides[slides.length - 1].duplicate());
     }
-    
-    // 5. 変更を保存
+
+    // 3. 1人1枚ずつ書き込む。誰かの分で失敗しても、ほかの人の分は続ける
+    const pages = slides.map((slide, i) => {
+      const page = { slideId: slide.getObjectId(), error: '' };
+      try {
+        fillExhibitorSlide(slide, exhibitors[i]);
+      } catch (error) {
+        console.error('fillExhibitorSlide error:', error);
+        page.error = error.message;
+      }
+      return page;
+    });
     presentation.saveAndClose();
-    
-    // 6. スライドをPNG画像としてエクスポート
-    const imageBlob = exportSlideAsImage(copiedId);
-    
-    // 7. 画像をDriveに保存
-    const folder = DriveApp.getFolderById(CONFIG.DRIVE_FOLDER_ID);
-    let targetFolder;
-    
-    // 画像用フォルダを取得または作成
-    const folderName = 'SNS画像';
-    const folders = folder.getFoldersByName(folderName);
-    if (folders.hasNext()) {
-      targetFolder = folders.next();
-    } else {
-      targetFolder = folder.createFolder(folderName);
-      targetFolder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-    }
-    
-    const imageName = `${exhibitorData.exhibitorName}_${imageType}.png`;
-    const imageFile = targetFolder.createFile(imageBlob.setName(imageName));
-    imageFile.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-    
-    // 8. 一時ファイルを削除（オプションで残す場合を除く）
-    if (!options.keepSlide) {
-      copiedFile.setTrashed(true);
-    }
-    
-    return {
-      success: true,
-      imageUrl: imageFile.getUrl(),
-      imageId: imageFile.getId(),
-      downloadUrl: `https://lh3.googleusercontent.com/d/${imageFile.getId()}`,
-      presentationUrl: `https://docs.google.com/presentation/d/${copiedId}/edit` // スライドURLを返す
-    };
-    
+
+    // 4. PNG画像として書き出す
+    const filled = pages.filter(page => !page.error);
+    exportSlidesAsImages(copiedId, filled.map(page => page.slideId)).forEach((exported, i) => {
+      filled[i].blob = exported.blob;
+      filled[i].error = exported.error || '';
+    });
+
+    // 5. 画像をDriveに保存
+    const folder = pages.some(page => page.blob) ? openSnsImageFolder() : null;
+    results = pages.map((page, i) => {
+      if (page.error) return { success: false, error: page.error };
+      try {
+        const imageName = `${exhibitors[i].exhibitorName}_${imageType}.png`;
+        const imageFile = folder.target.createFile(page.blob.setName(imageName));
+        if (!folder.isPublic) {
+          imageFile.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+        }
+        const imageId = imageFile.getId();
+        return {
+          success: true,
+          imageUrl: imageFile.getUrl(),
+          imageId: imageId,
+          downloadUrl: `https://lh3.googleusercontent.com/d/${imageId}`,
+          // 1つのファイルに複数人のスライドが入るので、その人のスライドを直接開くURLにする
+          presentationUrl: `https://docs.google.com/presentation/d/${copiedId}/edit#slide=id.${page.slideId}`,
+          slideId: page.slideId
+        };
+      } catch (error) {
+        console.error('Save image error:', error);
+        return { success: false, error: error.message };
+      }
+    });
   } catch (error) {
-    console.error('generateExhibitorImage error:', error);
-    return { success: false, error: error.message };
+    console.error('generateImagesFromTemplate error:', error);
+    results = exhibitors.map(() => ({ success: false, error: error.message }));
   }
+
+  // 6. 一時ファイルを削除（オプションで残す場合を除く。1枚もできなかったときは残しても使い道がないので消す）
+  if (copiedFile && !(options.keepSlide && results.some(r => r.success))) {
+    try {
+      copiedFile.setTrashed(true);
+    } catch (error) {
+      console.warn('Failed to trash temporary slide: ' + error.message);
+    }
+  }
+
+  return results;
+}
+
+/**
+ * 複製したスライド1枚に、出展者1人分の文字と写真を入れる
+ */
+function fillExhibitorSlide(slide, exhibitorData) {
+  replaceTextInSlide(slide, {
+    // 申込者が改行位置を指定していれば、その表記でスライドに入れる
+    '{{出展名}}': exhibitorData.exhibitorNameSlide || exhibitorData.exhibitorName || '',
+    '{{メニュー}}': exhibitorData.menuName || '',
+    '{{一言PR}}': exhibitorData.shortPR || '',
+    '{{座席番号}}': exhibitorData.seatNumber || '',
+    '{{自己紹介}}': exhibitorData.selfIntro || ''
+  });
+
+  // プロフィール画像を挿入（プレースホルダーシェイプがあれば）
+  if (exhibitorData.photoUrl) {
+    insertProfileImageInSlide(slide, exhibitorData.photoUrl);
+  }
+}
+
+/**
+ * 生成した画像を保存する「SNS画像」フォルダを取得または作成する。
+ *
+ * フォルダが公開されていれば中のファイルも公開になるので、画像ごとの共有設定（1枚ごとに待ち時間がかかる）は省ける。
+ * フォルダを公開にできなかったときは isPublic: false を返し、画像ごとに設定してもらう。
+ */
+function openSnsImageFolder() {
+  const root = DriveApp.getFolderById(CONFIG.DRIVE_FOLDER_ID);
+  const folderName = 'SNS画像';
+  const find = () => {
+    const folders = root.getFoldersByName(folderName);
+    return folders.hasNext() ? folders.next() : null;
+  };
+
+  let target = find();
+  if (!target) {
+    // 画像生成は同時に動くので、初回に同じ名前のフォルダを重ねて作らないよう、作るときだけロックする
+    const lock = LockService.getScriptLock();
+    lock.waitLock(30000);
+    try {
+      target = find() || root.createFolder(folderName);
+    } finally {
+      lock.releaseLock();
+    }
+  }
+
+  ensureFolderIsLinkViewable(target);
+  let isPublic = false;
+  try {
+    isPublic = target.getSharingAccess() === DriveApp.Access.ANYONE_WITH_LINK;
+  } catch (e) {
+    console.warn('Failed to read sharing of folder: ' + e.message);
+  }
+  return { target: target, isPublic: isPublic };
 }
 
 /**
@@ -3558,17 +3633,82 @@ function replaceTextInSlide(slide, placeholders) {
 }
 
 /**
- * プロフィール画像をスライドに挿入
- * {{プロフィール画像}}という代替テキストを持つ画像、またはテキストを持つ図形を実際の写真に置換
- */
-/**
- * 画像の縦横比（幅÷高さ）を返す。一度スライドに置いて元の大きさを測り、すぐ消す。
+ * 画像の縦横比（幅÷高さ）を返す。
+ *
+ * ふつうは画像データの先頭に書かれた大きさを読むだけで済む。読めないときだけ、
+ * 一度スライドに置いて元の大きさを測り、すぐ消す（写真を2回送ることになり、数秒余計にかかる）。
  */
 function getImageAspectRatio(slide, imageBlob) {
+  const size = readImageSize(imageBlob.getBytes());
+  if (size) return size.width / size.height;
+
   const probe = slide.insertImage(imageBlob);
   const ratio = probe.getWidth() / probe.getHeight();
   probe.remove();
   return ratio > 0 && isFinite(ratio) ? ratio : 1;
+}
+
+/**
+ * PNG・JPEGのデータから、画像の大きさ { width, height } を読む。
+ *
+ * 分からないとき（ほかの形式・壊れている）と、JPEGに「90度回して表示する」指定（Exifの向き 5〜8）が
+ * あるときは null。後者は、書かれている大きさと見た目の縦横が入れ替わるため、スライドに置いて測る。
+ */
+function readImageSize(bytes) {
+  // GASのgetBytes()は -128〜127 で返ってくる
+  const u8 = (i) => bytes[i] & 0xff;
+  const u16 = (i) => (u8(i) << 8) | u8(i + 1);
+  const u32 = (i) => u16(i) * 65536 + u16(i + 2);
+  const sized = (width, height) => (width > 0 && height > 0 ? { width: width, height: height } : null);
+
+  // PNG: 署名（8バイト）の次が必ずIHDRで、その先頭に幅・高さが入っている
+  if (bytes.length >= 24 && u32(0) === 0x89504e47 && u32(12) === 0x49484452) {
+    return sized(u32(16), u32(20));
+  }
+
+  // JPEG: 目印（FF xx）ごとの区画を順に飛ばし、大きさの入った区画（SOF）を探す
+  if (bytes.length < 4 || u16(0) !== 0xffd8) return null;
+  let pos = 2;
+  while (pos + 9 < bytes.length && u8(pos) === 0xff) {
+    const marker = u8(pos + 1);
+    if (marker === 0xff) { // 埋め草
+      pos++;
+      continue;
+    }
+    if (marker === 0xda) return null; // 大きさが出てこないまま画像本体に入った
+
+    // C4・C8・CC は大きさの区画ではない
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return sized(u16(pos + 7), u16(pos + 5));
+    }
+    if (marker === 0xe1 && readExifOrientation(bytes, pos + 4, pos + 2 + u16(pos + 2)) >= 5) return null;
+    pos += 2 + u16(pos + 2);
+  }
+  return null;
+}
+
+/**
+ * JPEGのAPP1区画（start〜end）から、Exifの向き（1〜8）を読む。書かれていなければ 1（そのまま）。
+ */
+function readExifOrientation(bytes, start, end) {
+  const u8 = (i) => bytes[i] & 0xff;
+  const limit = Math.min(end, bytes.length);
+  const tiff = start + 6; // "Exif\0\0" の次から
+  if (tiff + 8 > limit || String.fromCharCode(u8(start), u8(start + 1), u8(start + 2), u8(start + 3)) !== 'Exif') return 1;
+
+  const little = u8(tiff) === 0x49; // "II" なら下の桁が先
+  const u16 = (i) => (little ? u8(i) | (u8(i + 1) << 8) : (u8(i) << 8) | u8(i + 1));
+  const u32 = (i) => (little ? u16(i) + u16(i + 2) * 65536 : u16(i) * 65536 + u16(i + 2));
+
+  const ifd = tiff + u32(tiff + 4);
+  if (ifd + 2 > limit) return 1;
+  const count = u16(ifd);
+  for (let i = 0; i < count; i++) {
+    const entry = ifd + 2 + i * 12;
+    if (entry + 12 > limit) return 1;
+    if (u16(entry) === 0x0112) return u16(entry + 8);
+  }
+  return 1;
 }
 
 /**
@@ -3589,6 +3729,10 @@ function fitRectKeepingRatio(box, ratio) {
   };
 }
 
+/**
+ * プロフィール画像をスライドに挿入
+ * {{プロフィール画像}}という代替テキストを持つ画像、またはテキストを持つ図形を実際の写真に置換
+ */
 function insertProfileImageInSlide(slide, photoUrl) {
   try {
     // 置換用の画像Blobを取得
@@ -3682,28 +3826,79 @@ function extractDriveFileId(url) {
   return null;
 }
 
+// 書き出しに失敗したときに、やり直すまで待つ時間（ミリ秒）。1回ごとに長くする
+const EXPORT_RETRY_WAITS_MS = [1500, 4000, 8000];
+
 /**
- * スライドをPNG画像としてエクスポート
+ * スライドを1枚ずつPNG画像として書き出す。全員分を同時に頼み、失敗した分だけ間を空けてやり直す
+ * （同時に頼みすぎると、Googleが一時的に断ってくることがあるため）。
+ *
+ * @returns {Object[]} slideIds と同じ並びの { blob } または { error }
  */
-function exportSlideAsImage(presentationId) {
-  const url = `https://docs.google.com/presentation/d/${presentationId}/export/png`;
-  const token = ScriptApp.getOAuthToken();
-  
-  const response = UrlFetchApp.fetch(url, {
-    headers: {
-      'Authorization': 'Bearer ' + token
+function exportSlidesAsImages(presentationId, slideIds) {
+  const results = slideIds.map(() => ({ error: 'スライドを画像に書き出せませんでした' }));
+  const headers = { 'Authorization': 'Bearer ' + ScriptApp.getOAuthToken() };
+  let pending = slideIds.map((_, i) => i);
+
+  for (let attempt = 0; pending.length > 0 && attempt <= EXPORT_RETRY_WAITS_MS.length; attempt++) {
+    if (attempt > 0) {
+      // 同時に動いているほかの画像生成と、やり直しの時刻が重ならないようにずらす
+      Utilities.sleep(EXPORT_RETRY_WAITS_MS[attempt - 1] + Math.floor(Math.random() * 1000));
     }
+
+    let responses;
+    try {
+      responses = UrlFetchApp.fetchAll(pending.map(i => ({
+        url: `https://docs.google.com/presentation/d/${presentationId}/export/png`
+          + `?id=${presentationId}&pageid=${encodeURIComponent(slideIds[i])}`,
+        headers: headers,
+        muteHttpExceptions: true
+      })));
+    } catch (error) {
+      pending.forEach(i => { results[i] = { error: `スライドを画像に書き出せませんでした: ${error.message}` }; });
+      continue;
+    }
+
+    pending = pending.filter((slideIndex, i) => {
+      const status = responses[i].getResponseCode();
+      const blob = status === 200 ? responses[i].getBlob() : null;
+      if (blob && String(blob.getContentType()).indexOf('image/') === 0) {
+        results[slideIndex] = { blob: blob };
+        return false;
+      }
+      results[slideIndex] = { error: `スライドを画像に書き出せませんでした (HTTP ${status})` };
+      return true;
+    });
+  }
+
+  return rejectRepeatedImages(results);
+}
+
+/**
+ * まとめて書き出した画像に、まったく同じものが混じっていたら、2枚目以降をエラーにする。
+ *
+ * スライドの指定（pageid）が効かないと、全員分が1枚目の人の画像になる。気づかないまま
+ * 別の人の名前で保存すると、そのままSNSに載ってしまうため。
+ * エラーにした分は、管理画面が1人ずつ作り直す（1人ずつなら取り違えは起きない）。
+ */
+function rejectRepeatedImages(results) {
+  if (results.length < 2) return results;
+
+  const seen = {};
+  return results.map(result => {
+    if (!result.blob) return result;
+    const digest = Utilities.base64Encode(
+      Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, result.blob.getBytes()));
+    if (seen[digest]) return { error: 'ほかの出展者と同じ画像が書き出されました' };
+    seen[digest] = true;
+    return result;
   });
-  
-  return response.getBlob();
 }
 
 /**
  * 複数の出展者の画像を一括生成
  */
 function generateBatchImages(templateId, exhibitorIds, imageType, spreadsheetId, options = {}) {
-  const results = [];
-  
   // 出展者一覧を取得
   const listResult = getExhibitorList(spreadsheetId);
   if (!listResult.success) {
@@ -3714,17 +3909,14 @@ function generateBatchImages(templateId, exhibitorIds, imageType, spreadsheetId,
     exhibitorIds.includes(e.id) || exhibitorIds.length === 0 // 空配列の場合は全員
   );
   
-  for (const exhibitor of exhibitors) {
-    const result = generateExhibitorImage(templateId, exhibitor, imageType, options);
-    results.push({
-      exhibitorId: exhibitor.id,
-      exhibitorName: exhibitor.exhibitorName,
-      ...result
-    });
-    
-    // APIレート制限対策
-    Utilities.sleep(1000);
-  }
+  const generated = exhibitors.length > 0
+    ? generateImagesFromTemplate(templateId, exhibitors, imageType, options)
+    : [];
+  const results = exhibitors.map((exhibitor, i) => ({
+    exhibitorId: exhibitor.id,
+    exhibitorName: exhibitor.exhibitorName,
+    ...generated[i]
+  }));
   
   return {
     success: true,
@@ -3959,25 +4151,31 @@ function combinePresentationsInit(title, sourceId) {
 
 /**
  * 結合用スライドに既存のスライドを追加
+ *
+ * 画像生成は1つのファイルに複数人のスライドを入れるので、どのスライドかを slideIds（presentationIds と同じ並び）で
+ * 受け取る。指定が無いもの（1人1ファイルだった頃の生成結果）は1枚目を使う。
  */
-function combinePresentationsAppend(targetId, presentationIds) {
+function combinePresentationsAppend(targetId, presentationIds, slideIds) {
   try {
     const combined = SlidesApp.openById(targetId);
+    const sources = {}; // 同じファイルを何度も開かない
     let successCount = 0;
     
-    for (const id of presentationIds) {
-      if (!id) continue;
+    presentationIds.forEach((id, i) => {
+      if (!id) return;
+      const slideId = slideIds && slideIds[i];
       try {
-        const sourcePres = SlidesApp.openById(id);
-        const sourceSlides = sourcePres.getSlides();
-        if (sourceSlides.length > 0) {
-          combined.appendSlide(sourceSlides[0]);
-          successCount++;
-        }
+        const sourceSlides = sources[id] || (sources[id] = SlidesApp.openById(id).getSlides());
+        const source = slideId
+          ? sourceSlides.find(slide => slide.getObjectId() === slideId)
+          : sourceSlides[0];
+        if (!source) throw new Error(`スライドが見つかりません (${slideId || '1枚目'})`);
+        combined.appendSlide(source);
+        successCount++;
       } catch (err) {
         console.error(`Failed to copy slide from ${id}:`, err);
       }
-    }
+    });
     
     combined.saveAndClose();
     return { success: true, count: successCount };

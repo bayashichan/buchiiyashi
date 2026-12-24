@@ -778,7 +778,7 @@ async function generateImage(env, body, corsHeaders) {
 // 一括画像生成
 async function generateBatchImages(env, body, corsHeaders) {
     try {
-        const { templateId, exhibitorIds, imageType, spreadsheetId } = body;
+        const { templateId, exhibitorIds, imageType, spreadsheetId, options } = body;
 
         if (!templateId || !imageType) {
             return new Response(JSON.stringify({ error: 'templateId, imageType are required' }), {
@@ -787,19 +787,15 @@ async function generateBatchImages(env, body, corsHeaders) {
             });
         }
 
-        const response = await fetch(env.GAS_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                action: 'generate_batch_images',
-                templateId,
-                exhibitorIds: exhibitorIds || [],
-                imageType,
-                spreadsheetId
-            })
+        const result = await postToGas(env, {
+            action: 'generate_batch_images',
+            templateId,
+            exhibitorIds: exhibitorIds || [],
+            imageType,
+            spreadsheetId,
+            // { keepSlide: true } なら、画像作成に使ったスライドを残す
+            options: options || {}
         });
-
-        const result = await response.json();
         return new Response(JSON.stringify(result), {
             headers: { ...corsHeaders, 'Content-Type': 'application/json' }
         });
@@ -1146,7 +1142,7 @@ async function createSlideTemplate(env, body, corsHeaders) {
 // スライド結合
 async function combinePresentationsWorker(env, body, corsHeaders) {
     try {
-        const { action, presentationIds, title, targetId, sourceId } = body;
+        const { action, presentationIds, slideIds, title, targetId, sourceId } = body;
 
         const response = await fetch(env.GAS_URL, {
             method: 'POST',
@@ -1154,6 +1150,7 @@ async function combinePresentationsWorker(env, body, corsHeaders) {
             body: JSON.stringify({
                 action: action || 'combine_presentations',
                 presentationIds,
+                slideIds,
                 title,
                 targetId,
                 sourceId
