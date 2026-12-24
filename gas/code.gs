@@ -1013,6 +1013,13 @@ function doPost(e) {
        }
     }
 
+    // 前回の写真を引き継ぐ申込で、その写真がもう開けないときは「未登録」として扱い、公式LINEで送っていただく。
+    // 開けないURLを「登録済み」で残すと、画像を作るときまで誰も気づけず、次回の申込にも引き継がれてしまう。
+    if (profileImageUrl && profileImageUrl === params.profileImageUrl && !canOpenProfilePhoto(profileImageUrl)) {
+      imageUploadError = imageUploadError || `前回の写真を開けません ${profileImageUrl}`;
+      profileImageUrl = '';
+    }
+
     // データの整理
     const data = {
       submittedAt: new Date().toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' }),
@@ -3558,7 +3565,8 @@ function generateImagesFromTemplate(templateId, exhibitors, imageType, options =
 }
 
 /**
- * 複製したスライド1枚に、出展者1人分の文字と写真を入れる
+ * 複製したスライド1枚に、出展者1人分の文字と写真を入れる。
+ * 写真を入れられなかったときは例外にする（その人の画像は作らず、理由を管理画面に出す）。
  */
 function fillExhibitorSlide(slide, exhibitorData) {
   replaceTextInSlide(slide, {
@@ -3570,10 +3578,7 @@ function fillExhibitorSlide(slide, exhibitorData) {
     '{{自己紹介}}': exhibitorData.selfIntro || ''
   });
 
-  // プロフィール画像を挿入（プレースホルダーシェイプがあれば）
-  if (exhibitorData.photoUrl) {
-    insertProfileImageInSlide(slide, exhibitorData.photoUrl);
-  }
+  insertProfileImageInSlide(slide, exhibitorData.photoUrl);
 }
 
 /**
@@ -3730,84 +3735,101 @@ function fitRectKeepingRatio(box, ratio) {
 }
 
 /**
- * プロフィール画像をスライドに挿入
- * {{プロフィール画像}}という代替テキストを持つ画像、またはテキストを持つ図形を実際の写真に置換
+ * 写真の枠を探す。代替テキスト（タイトルまたは説明）に {{プロフィール画像}} と書かれた画像を優先し、
+ * 無ければ {{プロフィール画像}} と書かれた図形を使う。どちらも無ければ null。
+ */
+function findProfilePhotoFrame(slide) {
+  const tag = '{{プロフィール画像}}';
+
+  const image = slide.getImages().find(img =>
+    (img.getTitle() || '').includes(tag) || (img.getDescription() || '').includes(tag));
+  if (image) return image;
+
+  return slide.getShapes().find(shape => shape.getText && shape.getText().asString().includes(tag)) || null;
+}
+
+function isDrivePhotoUrl(photoUrl) {
+  return photoUrl.includes('drive.google.com') || photoUrl.includes('lh3.googleusercontent.com');
+}
+
+/**
+ * DriveのURLから写真のファイルを開く。削除された・共有が制限されているときは例外になる。
+ */
+function openDrivePhoto(photoUrl) {
+  const fileId = extractDriveFileId(photoUrl);
+  if (!fileId) throw new Error('DriveのファイルIDを読み取れません: ' + photoUrl);
+  return DriveApp.getFileById(fileId);
+}
+
+/**
+ * 申込で引き継いだ「前回の写真」が、いまも開けるかを確かめる。
+ * Driveの一時的な不調で「開けない」と決めつけないよう、1度だけ間を空けてやり直す。
+ * Drive以外のURLは確かめない（申込者が送ってきた先へ、受付の中から取りにいかないため）。
+ */
+function canOpenProfilePhoto(photoUrl) {
+  if (!isDrivePhotoUrl(photoUrl)) return true;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt > 0) Utilities.sleep(1000);
+    try {
+      openDrivePhoto(photoUrl);
+      return true;
+    } catch (error) {
+      console.warn('Failed to open profile photo: ' + error.message);
+    }
+  }
+  return false;
+}
+
+/**
+ * スライドの写真の枠を、出展者の写真に差し替える。枠の無いテンプレートなら何もしない。
+ *
+ * 差し替えられなかったときは例外にする。そのまま続けると、テンプレートに仮置きしてある画像が
+ * 写真の位置に残ったまま「成功」になり、気づかずにSNSへ載せてしまうため。
  */
 function insertProfileImageInSlide(slide, photoUrl) {
+  const frame = findProfilePhotoFrame(slide);
+  if (!frame) return;
+
+  const howToFix = '申込データの「プロフィール写真」列に、開ける写真のURLを入れてから作り直してください';
+  if (!photoUrl) throw new Error(`プロフィール写真が登録されていません。${howToFix}`);
+
+  let imageBlob;
   try {
-    // 置換用の画像Blobを取得
-    let imageBlob;
-    if (photoUrl.includes('drive.google.com') || photoUrl.includes('lh3.googleusercontent.com')) {
-      // Google Drive URL の場合
-      const fileId = extractDriveFileId(photoUrl);
-      if (fileId) {
-        const file = DriveApp.getFileById(fileId);
-        imageBlob = file.getBlob();
-      }
-    } else {
-      // 外部URLの場合
-      const response = UrlFetchApp.fetch(photoUrl);
-      imageBlob = response.getBlob();
-    }
-    
-    if (!imageBlob) return;
-    
-    let targetElement = null;
+    imageBlob = isDrivePhotoUrl(photoUrl)
+      ? openDrivePhoto(photoUrl).getBlob()
+      : UrlFetchApp.fetch(photoUrl).getBlob();
+  } catch (error) {
+    console.error('Failed to load profile photo:', photoUrl, error);
+    throw new Error(`プロフィール写真を開けません（削除されたか、共有が制限されています）。${howToFix}`);
+  }
 
-    // 1. 画像の「代替テキスト（タイトルまたは説明）」を検索
-    const images = slide.getImages();
-    for (const img of images) {
-      const title = img.getTitle() || '';
-      const desc = img.getDescription() || '';
-      if (title.includes('{{プロフィール画像}}') || desc.includes('{{プロフィール画像}}')) {
-        targetElement = img;
-        break;
-      }
-    }
-
-    // 2. 見つからなければ、図形内のテキスト「{{プロフィール画像}}」を検索
-    if (!targetElement) {
-      const shapes = slide.getShapes();
-      for (const shape of shapes) {
-        if (shape.getText) {
-          const text = shape.getText().asString();
-          if (text.includes('{{プロフィール画像}}')) {
-            targetElement = shape;
-            break;
-          }
-        }
-      }
-    }
-
-    // ターゲットが見つかれば置換する。
+  try {
     // 写真は切り取らず、縦横比を保ったまま枠に収める（はみ出す側を枠に合わせ、中央に置く）。
     // 申込フォームのプレビュー（apply/script.js の fitSlidePhoto）と同じ見え方にするため。
-    if (targetElement) {
-      const box = {
-        left: targetElement.getLeft(),
-        top: targetElement.getTop(),
-        width: targetElement.getWidth(),
-        height: targetElement.getHeight()
-      };
-      const fitted = fitRectKeepingRatio(box, getImageAspectRatio(slide, imageBlob));
+    const box = {
+      left: frame.getLeft(),
+      top: frame.getTop(),
+      width: frame.getWidth(),
+      height: frame.getHeight()
+    };
+    const fitted = fitRectKeepingRatio(box, getImageAspectRatio(slide, imageBlob));
 
-      if (targetElement.getPageElementType &&
-          targetElement.getPageElementType() === SlidesApp.PageElementType.IMAGE) {
-        // Image要素は中身だけ差し替え、角丸などの書式を残したまま大きさを写真の縦横比に合わせる
-        targetElement.replace(imageBlob, false);
-        targetElement.setLeft(fitted.left).setTop(fitted.top)
-          .setWidth(fitted.width).setHeight(fitted.height);
-      } else {
-        // テキストボックス(図形)の場合はremove+insert
-        targetElement.remove();
-        const newImage = slide.insertImage(imageBlob, fitted.left, fitted.top, fitted.width, fitted.height);
-        newImage.setTitle('{{プロフィール画像}}');
-      }
+    if (frame.getPageElementType &&
+        frame.getPageElementType() === SlidesApp.PageElementType.IMAGE) {
+      // Image要素は中身だけ差し替え、角丸などの書式を残したまま大きさを写真の縦横比に合わせる
+      frame.replace(imageBlob, false);
+      frame.setLeft(fitted.left).setTop(fitted.top)
+        .setWidth(fitted.width).setHeight(fitted.height);
+    } else {
+      // テキストボックス(図形)の場合はremove+insert
+      frame.remove();
+      const newImage = slide.insertImage(imageBlob, fitted.left, fitted.top, fitted.width, fitted.height);
+      newImage.setTitle('{{プロフィール画像}}');
     }
-
   } catch (error) {
-    console.error('insertProfileImageInSlide error:', error);
-    // 画像挿入に失敗してもエラーにはしない
+    console.error('insertProfileImageInSlide error:', photoUrl, error);
+    throw new Error(`プロフィール写真をスライドに貼れません（${error.message}）。${howToFix}`);
   }
 }
 

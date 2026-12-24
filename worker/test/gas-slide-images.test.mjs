@@ -76,7 +76,10 @@ function makeGoogle({ people = [], photos = {}, exportImage, folderSharing = LIN
             getTop: () => slide.photo.top,
             getWidth: () => slide.photo.width,
             getHeight: () => slide.photo.height,
-            replace: (blob) => { slide.photo.bytes = blob.getBytes(); }
+            replace: (blob) => {
+                if (blob.getBytes() === UNSUPPORTED) throw new Error('この画像は使えません');
+                slide.photo.bytes = blob.getBytes();
+            }
         };
         for (const key of ['Left', 'Top', 'Width', 'Height']) {
             image[`set${key}`] = (value) => { slide.photo[key.toLowerCase()] = value; return image; };
@@ -162,15 +165,19 @@ function makeGoogle({ people = [], photos = {}, exportImage, folderSharing = LIN
             getFolderById: () => ({
                 getFoldersByName: () => ({ hasNext: () => true, next: () => folder })
             }),
-            getFileById: (id) => ({
-                getBlob: () => blobOf(photos[id], 'image/jpeg'),
-                makeCopy: (name, dest) => {
-                    const copyId = `copy${calls.copies.length + 1}`;
-                    calls.copies.push({ from: id, name, dest });
-                    makePresentation(copyId);
-                    return { getId: () => copyId, setTrashed: () => calls.trashed.push(copyId) };
-                }
-            })
+            getFileById: (id) => {
+                // 削除された・共有が制限されたファイルは、開くところで例外になる
+                if (id !== 'TEMPLATE' && !photos[id]) throw new Error('No item with the given ID could be found');
+                return {
+                    getBlob: () => blobOf(photos[id], 'image/jpeg'),
+                    makeCopy: (name, dest) => {
+                        const copyId = `copy${calls.copies.length + 1}`;
+                        calls.copies.push({ from: id, name, dest });
+                        makePresentation(copyId);
+                        return { getId: () => copyId, setTrashed: () => calls.trashed.push(copyId) };
+                    }
+                };
+            }
         },
         SlidesApp: {
             PageElementType: { IMAGE: 'IMAGE' },
@@ -203,9 +210,11 @@ const batch = (ids, extra = {}) => ({
 const PEOPLE = [
     { name: 'さくら', menu: 'タロット', photo: 'https://lh3.googleusercontent.com/d/photoA' },
     { name: 'もみじ', menu: '整体', photo: 'https://lh3.googleusercontent.com/d/photoB' },
-    { name: 'つばき', menu: '手相', slideName: 'つば\nき' }
+    { name: 'つばき', menu: '手相', slideName: 'つば\nき', photo: 'https://drive.google.com/file/d/photoC/view?usp=drivesdk' }
 ];
-const PHOTOS = { photoA: jpeg(800, 400), photoB: png(300, 600) };
+// Driveからは読めるが、スライドには貼れない写真
+const UNSUPPORTED = png(9999, 9999);
+const PHOTOS = { photoA: jpeg(800, 400), photoB: png(300, 600), photoC: png(500, 500) };
 
 test('まとめて生成: テンプレートのコピーは1回だけで、1人1枚のスライドに書き込む', () => {
     const { gas, calls, presentations } = makeGoogle({ people: PEOPLE, photos: PHOTOS });
@@ -310,6 +319,46 @@ test('写真: 大きさを読めないもの・90度回して表示するもの�
     assert.deepEqual([photo.width, photo.height], [300, 400], '測った縦横比（3:4）で収まる');
 });
 
+test('写真を入れられない人は、仮の画像のまま成功にせず、理由を返す（ほかの人の分は作る）', () => {
+    const people = [
+        PEOPLE[0],
+        { name: '消えた写真', photo: 'https://lh3.googleusercontent.com/d/deleted' },
+        { name: '写真なし' },
+        { name: '貼れない写真', photo: 'https://lh3.googleusercontent.com/d/unsupported' },
+        { name: 'IDの無いURL', photo: 'https://drive.google.com/drive/my-drive' },
+        PEOPLE[1]
+    ];
+    const { gas, calls } = makeGoogle({ people, photos: { ...PHOTOS, unsupported: UNSUPPORTED } });
+
+    const result = post(gas, batch([1, 2, 3, 4, 5, 6]));
+
+    assert.deepEqual(result.results.map(r => r.success), [true, false, false, false, false, true]);
+    assert.match(result.results[1].error, /写真を開けません.*「プロフィール写真」列/);
+    assert.match(result.results[2].error, /写真が登録されていません/);
+    assert.match(result.results[3].error, /貼れません（この画像は使えません）/);
+    assert.match(result.results[4].error, /写真を開けません/);
+    assert.deepEqual(calls.saved.map(s => s.name), ['さくら_earlySns.png', 'もみじ_earlySns.png']);
+});
+
+test('写真の枠が無いテンプレートなら、写真が無くても画像を作る', () => {
+    const { gas } = makeGoogle();
+    const slide = { getImages: () => [], getShapes: () => [] };
+
+    assert.doesNotThrow(() => gas.insertProfileImageInSlide(slide, ''));
+});
+
+test('前回の写真が開けるか: 1度の失敗では決めつけず、2度続けて開けなければ「開けない」とする', () => {
+    const { gas, calls } = makeGoogle({ photos: PHOTOS });
+
+    assert.equal(gas.canOpenProfilePhoto('https://lh3.googleusercontent.com/d/photoA'), true);
+    assert.equal(calls.sleeps.length, 0);
+    assert.equal(gas.canOpenProfilePhoto('https://lh3.googleusercontent.com/d/deleted'), false);
+    assert.equal(calls.sleeps.length, 1);
+    // Drive以外のURLには、受付の中から取りにいかない（スタブに fetch は無いので、呼べば失敗する）
+    assert.equal(gas.canOpenProfilePhoto('https://example.com/photo.jpg'), true);
+    assert.equal(calls.sleeps.length, 1);
+});
+
 test('書き出しを一時的に断られたら、断られた分だけ間を空けてやり直す', () => {
     const { gas, calls, presentations } = makeGoogle({
         people: PEOPLE,
@@ -409,4 +458,37 @@ test('Worker: 「スライドを残す」と、結合するスライドの指定
 
     assert.deepEqual(sent[0].options, { keepSlide: true });
     assert.deepEqual(sent[1].slideIds, ['s1']);
+});
+
+test('申込: 引き継いだ前回の写真がもう開けなければ、「登録済み」にせず公式LINEでの回収に回す', () => {
+    const apply = (body) => {
+        const { gas } = makeGoogle({ photos: PHOTOS });
+        const saved = [];
+        // 受付の本筋（写真の扱い）だけを見るため、保存・メール・料金計算は差し替える
+        Object.assign(gas, {
+            calculatePrice: () => ({ totalFee: 0 }),
+            saveToSpreadsheet: (data) => saved.push(data),
+            sendConfirmationEmail() {},
+            sendAdminEmail() {},
+            buildLineConfirmationText: () => '',
+            saveImageToDrive: () => 'https://lh3.googleusercontent.com/d/new'
+        });
+        gas.SpreadsheetApp.flush = () => {};
+        const result = post(gas, { name: '申込者', ...body });
+        assert.equal(result.success, true, '写真が開けなくても、申込は受け付ける');
+        return { result, url: saved[0].profileImageUrl };
+    };
+    const deleted = 'https://lh3.googleusercontent.com/d/deleted';
+
+    const lost = apply({ profileImageUrl: deleted });
+    assert.equal(lost.url, '');
+    assert.equal(lost.result.imageStatus, 'missing');
+    assert.ok(lost.result.imageStatusText.includes(deleted), 'どの写真が開けなかったかをシートとメールに残す');
+
+    const kept = apply({ profileImageUrl: PEOPLE[0].photo });
+    assert.deepEqual([kept.url, kept.result.imageStatus], [PEOPLE[0].photo, 'ok']);
+
+    // 新しい写真を送ってきたときは、前回の写真が開けなくても関係ない
+    const replaced = apply({ profileImageUrl: deleted, profileImageBase64: 'AAAA' });
+    assert.deepEqual([replaced.url, replaced.result.imageStatus], ['https://lh3.googleusercontent.com/d/new', 'ok']);
 });
