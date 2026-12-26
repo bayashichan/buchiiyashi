@@ -11,7 +11,6 @@
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/index.js';
-import { connectedD1 } from './helpers/bindings.mjs';
 
 const GAS_URL = 'https://script.google.com/macros/s/TEST/exec';
 const LINE_PUSH_URL = 'https://api.line.me/v2/bot/message/push';
@@ -35,7 +34,12 @@ function makeEnv() {
         LINE_MANAGER_CHANNEL_ID: 'channel-1',
         GITHUB_TOKEN: 'gh-token',
         GITHUB_REPO: 'owner/repo',
-        TICKETS_DB: connectedD1()
+        R2_BUCKET: {
+            async get(key) {
+                if (key !== 'config/google-oauth.json') return null;
+                return { text: async () => JSON.stringify({ refresh_token: 'refresh' }) };
+            }
+        }
     };
 }
 

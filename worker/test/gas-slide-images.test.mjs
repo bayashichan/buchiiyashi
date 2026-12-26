@@ -183,12 +183,8 @@ function makeGoogle({ people = [], photos = {}, exportImage, folderSharing = LIN
             PageElementType: { IMAGE: 'IMAGE' },
             openById: (id) => { calls.opened.push(id); return presentations[id] || makePresentation(id); }
         },
-        UrlFetchApp: {
-            fetchAll: (requests) => requests.map(respond),
-            // 所有アカウントのトークンかを確かめる問い合わせ（verifyAdminAccessToken）
-            fetch: () => ({ getResponseCode: () => 200, getContentText: () => '{}' })
-        },
-        ScriptApp: { getOAuthToken: () => 'token', getScriptId: () => 'SCRIPT' },
+        UrlFetchApp: { fetchAll: (requests) => requests.map(respond) },
+        ScriptApp: { getOAuthToken: () => 'token' },
         Utilities: {
             DigestAlgorithm: { MD5: 'md5' },
             sleep: (ms) => calls.sleeps.push(ms),
@@ -438,6 +434,8 @@ test('スライドの結合: 1つのファイルに複数人いても、指定�
 test('出展者一覧: 画像生成を同時に投げてよいことを管理画面へ知らせる', () => {
     const { gas } = makeGoogle({ people: PEOPLE });
 
+    // 管理画面の一覧は本人確認のあるPOSTで読む（確認そのものは personal-data.test.mjs で確かめる）
+    gas.verifyAdminAccessToken = () => {};
     const list = post(gas, { action: 'get_exhibitors', spreadsheetId: 'EVENT', accessToken: 'owner' });
 
     assert.equal(list.parallelImages, true);

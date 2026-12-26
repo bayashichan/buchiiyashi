@@ -6,7 +6,7 @@
  * （GAS側は gas/code.gs の verifyAdminAccessToken で確かめる）。
  */
 
-import { getGoogleUserAccessToken } from './google-oauth.js';
+import { getGoogleUserAccessToken } from './google-token.js';
 
 /**
  * GASからの応答をJSONとして読む。
@@ -85,7 +85,7 @@ export async function getGasJson(env, params) {
 }
 
 /**
- * 所有アカウントのトークンを添えて、GASからデータを読む（gas/code.gs の handleOwnerReadAction）。
+ * 所有アカウントのトークンを添えて、GASから出展者の一覧やDriveの中身を読む。
  *
  * GASの反映は持ち主が管理画面のボタンを押したときなので、Workerだけ先に新しくなる間がある。
  * まだ古いGASは「未対応のアクション」を返すので、その間だけ以前と同じGETで読む。

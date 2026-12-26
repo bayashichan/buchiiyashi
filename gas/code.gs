@@ -110,9 +110,30 @@ const WAITLIST_LABEL = 'キャンセル待ち';
 // メインエントリポイント
 // ========================================
 
-// リピーター検索など (doGet)
-// このURLは公開リポジトリに載っていて、誰でも呼べる。申込フォーム・確認サイトに必要なものだけを置く。
-// 出展者の氏名・連絡先や、それが分かるものを返す処理は handleOwnerReadAction に置くこと。
+// 認証コードは4桁なので、回数を限らないと総当たりで他人の申込内容（電話番号・住所）まで届いてしまう。
+// 続けて間違えたメールアドレスは、しばらく受け付けない
+const AUTH_MAX_FAILURES = 10;
+const AUTH_LOCK_SEC = 3600;
+
+// 申込者の検索は大文字小文字と空白を区別しないので、数えるときも同じ扱いにそろえる
+function authFailureKey(email) {
+  return 'auth_fail_' + String(email).replace(/[\s\u3000]/g, '').toLowerCase();
+}
+
+function assertAuthNotLocked(email) {
+  const failures = Number(CacheService.getScriptCache().get(authFailureKey(email))) || 0;
+  if (failures >= AUTH_MAX_FAILURES) {
+    throw new Error('認証コードの間違いが続いたため、受付を一時止めています。1時間ほどおいてからお試しください');
+  }
+}
+
+function recordAuthFailure(email) {
+  const cache = CacheService.getScriptCache();
+  const key = authFailureKey(email);
+  cache.put(key, String((Number(cache.get(key)) || 0) + 1), AUTH_LOCK_SEC);
+}
+
+// リピーター検索 (doGet)
 function doGet(e) {
   try {
     const action = e.parameter.action;
@@ -125,6 +146,7 @@ function doGet(e) {
       if (!email || !name) {
         throw new Error('Name and Email are required');
       }
+      assertAuthNotLocked(email);
       
       // まず該当者がいるかチェック
       const checkResult = searchRepeater(name, email);
@@ -159,6 +181,7 @@ function doGet(e) {
       if (!email || !name || !code) {
         throw new Error('Missing required parameters');
       }
+      assertAuthNotLocked(email);
       
       // キャッシュからコード取得
       const cache = CacheService.getScriptCache();
@@ -169,12 +192,15 @@ function doGet(e) {
         // 認証成功 -> データを返す
         const result = searchRepeater(name, email);
         cache.remove(cacheKey); // 使い終わったコードは削除
+        cache.remove(authFailureKey(email));
         
         return ContentService
           .createTextOutput(JSON.stringify({ success: true, ...result }))
           .setMimeType(ContentService.MimeType.JSON);
       } else {
         // 認証失敗
+        // コードを送っていない・期限切れのときは当てようがないので数えない
+        if (savedCode) recordAuthFailure(email);
         return ContentService
           .createTextOutput(JSON.stringify({ success: false, error: '認証コードが正しくないか、有効期限切れです' }))
           .setMimeType(ContentService.MimeType.JSON);
@@ -203,12 +229,11 @@ function doGet(e) {
         .setMimeType(ContentService.MimeType.JSON);
     }
 
-    // 出展者一覧（確認サイト用）。確認サイトに載せる項目だけを返す。
-    // 氏名・メールアドレスまで入った管理画面用の一覧は、doPost の get_exhibitors（トークンが必要）
+    // 出展者一覧取得（内容確認ページ用）。
+    // このURLは誰でも開けるので、公開してよい項目だけを返す。
+    // 氏名・メールアドレスの入った一覧は、本人確認のあるPOSTの get_exhibitors で返す
     if (action === 'get_exhibitors') {
-      const spreadsheetId = e.parameter.spreadsheetId || CONFIG.SPREADSHEET_ID;
-      const result = getExhibitorList(spreadsheetId);
-      result.exhibitors = result.exhibitors.map(toPublicExhibitor);
+      const result = getPublicExhibitorList(e.parameter.spreadsheetId);
 
       return ContentService
         .createTextOutput(JSON.stringify(result))
@@ -530,16 +555,35 @@ function getExhibitorList(spreadsheetId) {
   }
 }
 
-// 認証なしで返してよい出展者の項目（確認サイトに載せるもの）。
-// 写真のURLは入れない。申込時の写真は「氏名.jpg」という名前で保存しているので、DriveのファイルIDから氏名が分かる
+/**
+ * 管理画面用の出展者一覧。氏名・メールアドレスを含むので、所有アカウントのトークンを確かめてから返す。
+ */
+function getExhibitorListForAdmin(params) {
+  verifyAdminAccessToken(params.accessToken);
+
+  const result = getExhibitorList(params.spreadsheetId);
+  // 画像生成を同時に投げてよいことを管理画面へ知らせる印。
+  // 画像生成をロックの中で動かしていた古いデプロイは返さないので、管理画面は1つずつ投げる
+  result.parallelImages = true;
+  return result;
+}
+
+// 誰でも見られる一覧に載せてよい項目（内容確認ページに出すもの）。
+// 項目を足すときは、出展者本人以外に見えてよいものかを確かめること。
+// 写真のURL（photoUrl）は入れない。申込時の写真は「氏名.jpg」という名前でDriveに保存しているので、ファイルIDから氏名が分かる
 const PUBLIC_EXHIBITOR_FIELDS = [
-  'id', 'seatNumber', 'exhibitorName', 'menuName', 'advanceReservation',
-  'selfIntro', 'shortPR', 'snsLinks', 'specialtyGenres'
+  'id', 'seatNumber', 'exhibitorName', 'menuName', 'advanceReservation', 'selfIntro',
+  'shortPR', 'snsLinks', 'specialtyGenres'
 ];
 
-function toPublicExhibitor(exhibitor) {
-  const result = {};
-  PUBLIC_EXHIBITOR_FIELDS.forEach(field => { result[field] = exhibitor[field]; });
+/** 公開してよい項目だけの出展者一覧。氏名・メールアドレス・申込日時などは入れない */
+function getPublicExhibitorList(spreadsheetId) {
+  const result = getExhibitorList(spreadsheetId);
+  result.exhibitors = result.exhibitors.map(exhibitor => {
+    const open = {};
+    PUBLIC_EXHIBITOR_FIELDS.forEach(field => { open[field] = exhibitor[field]; });
+    return open;
+  });
   return result;
 }
 
@@ -933,49 +977,34 @@ function handleSlideAction(params) {
   }
 }
 
-// 所有アカウント本人のトークンがあるときだけ応じる読み取り
-const OWNER_READ_ACTIONS = ['get_exhibitors', 'get_folder_images', 'list_image_folders', 'get_image_jpeg'];
+const DRIVE_READ_ACTIONS = ['get_folder_images', 'list_image_folders', 'get_image_jpeg'];
 
 /**
- * 出展者の氏名・連絡先や、Driveの中身を返す action を処理して結果を返す。該当しない action なら null。
+ * Driveの中身を返す action を処理して結果を返す。該当しない action なら null。
  *
- * 一覧だけでなくフォルダの中身も対象にしているのは、申込時の写真が「氏名.jpg」という名前で保存されていて、
- * ファイル名からもファイルIDからも氏名が分かるため。
- * 読むだけなので、handleSlideAction と同じく doPost のスクリプトロックの外で呼ぶ。
+ * 申込時の写真は「氏名.jpg」という名前で保存しているので、フォルダの一覧から氏名が分かる。
+ * 所有アカウントのトークンを確かめてから応じる。
  */
-function handleOwnerReadAction(params) {
-  if (OWNER_READ_ACTIONS.indexOf(params.action) < 0) return null;
+function handleDriveReadAction(params) {
+  if (DRIVE_READ_ACTIONS.indexOf(params.action) < 0) return null;
   verifyAdminAccessToken(params.accessToken);
 
-  switch (params.action) {
-    // 出展者一覧（管理画面用）
-    case 'get_exhibitors': {
-      const result = getExhibitorList(params.spreadsheetId);
-      // 画像生成を同時に投げてよいことを管理画面へ知らせる印。
-      // 画像生成をロックの中で動かしていた古いデプロイは返さないので、管理画面は1つずつ投げる
-      result.parallelImages = true;
-      return result;
-    }
-
-    // 指定フォルダ内の画像の一覧（確認サイトに載せる画像を探す）
-    case 'get_folder_images':
-      if (!params.folderId) throw new Error('folderId is required');
-      // nocache=1 でキャッシュを素通しし、追加直後の画像もその場で拾えるようにする
-      return getFolderImagesList(params.folderId, params.nocache === '1');
-
-    // 確認サイト参照先の候補フォルダ一覧（管理画面用）
-    case 'list_image_folders':
-      return listImageFolders();
-
-    // Drive上の画像をJPEGへ変換してBase64で返す（SNS投稿用）
-    // InstagramはJPEGしか受け付けないため、PNGで作った画像を変換する
-    case 'get_image_jpeg':
-      if (!params.fileId) throw new Error('fileId is required');
-      return getImageAsJpegBase64(params.fileId);
-
-    default:
-      return null;
+  // 指定フォルダ内の画像をスキャンしてリストを返す（内容確認ページに載せる画像を探す）
+  if (params.action === 'get_folder_images') {
+    if (!params.folderId) throw new Error('folderId is required');
+    // nocache=1 でキャッシュを素通しし、追加直後の画像もその場で拾えるようにする
+    return getFolderImagesList(params.folderId, params.nocache === '1');
   }
+
+  // 確認サイト参照先の候補フォルダ一覧を返す（管理画面用）
+  if (params.action === 'list_image_folders') {
+    return listImageFolders();
+  }
+
+  // Drive上の画像をJPEGへ変換してBase64で返す（SNS投稿用）
+  // InstagramはJPEGしか受け付けないため、PNGで作った画像を変換する
+  if (!params.fileId) throw new Error('fileId is required');
+  return getImageAsJpegBase64(params.fileId);
 }
 
 // データ受信 (doPost)
@@ -983,10 +1012,25 @@ function doPost(e) {
   const params = parsePostParams(e);
 
   try {
-    const readResult = handleSlideAction(params) || handleOwnerReadAction(params);
-    if (readResult) {
+    const slideResult = handleSlideAction(params);
+    if (slideResult) {
       return ContentService
-        .createTextOutput(JSON.stringify(readResult))
+        .createTextOutput(JSON.stringify(slideResult))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 出展者一覧（管理画面用。氏名・メールアドレスを含む）
+    if (params.action === 'get_exhibitors') {
+      return ContentService
+        .createTextOutput(JSON.stringify(getExhibitorListForAdmin(params)))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // Driveの中身（画像フォルダの一覧・画像の変換）
+    const driveResult = handleDriveReadAction(params);
+    if (driveResult) {
+      return ContentService
+        .createTextOutput(JSON.stringify(driveResult))
         .setMimeType(ContentService.MimeType.JSON);
     }
 
@@ -1042,7 +1086,7 @@ function doPost(e) {
     }
 
     // 申込時自動返信メールの再送アクション（管理画面用）
-    // 申込内容の入ったメールを任意のアドレスへ送れるので、一斉メールと同じくトークンを確かめる
+    // 確認メールには電話番号・住所も載り、テスト送信では宛先を自由に選べるので、所有者だけに限る
     if (params.action === 'resend_confirmation_email') {
       verifyAdminAccessToken(params.accessToken);
       const result = resendConfirmationEmails(params.spreadsheetId, params.rowIds, params.testEmail);

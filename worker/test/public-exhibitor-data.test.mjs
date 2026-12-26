@@ -11,7 +11,6 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { connectedD1, fakeD1 } from './helpers/bindings.mjs';
 
 // Workers のグローバル。importより先に用意しておく
 const cacheCalls = { put: [] };
@@ -193,12 +192,17 @@ function stubWithFolder() {
     return calls;
 }
 
-const envWith = (db) => ({ ...makeEnv(fakeR2()), GOOGLE_OAUTH_CLIENT_ID: 'id', GOOGLE_OAUTH_CLIENT_SECRET: 'secret', TICKETS_DB: db });
+/** Google連携の有無を選べる環境。連携は、読めればどこにあってもよいのでR2の控えと同じ場所に置く */
+const envWith = ({ connected }) => {
+    const r2 = fakeR2();
+    if (connected) r2.store.set('config/google-oauth.json', '{"refresh_token":"refresh"}');
+    return { ...makeEnv(r2), GOOGLE_OAUTH_CLIENT_ID: 'id', GOOGLE_OAUTH_CLIENT_SECRET: 'secret' };
+};
 
 test('GASが氏名や写真のURLまで返しても、来訪者にも控えにも渡さない', async () => {
     cacheHit = null;
     stubWithFolder();
-    const env = envWith(connectedD1());
+    const env = envWith({ connected: true });
 
     const res = await handlePublicExhibitorData(null, env, CORS, requestUrl(), null);
     const { exhibitors } = await res.json();
@@ -218,7 +222,7 @@ test('画像フォルダは管理画面の設定だけを使い、URLで別の�
     const url = requestUrl();
     url.searchParams.set('folderId', 'SOMEONE_CHOSEN');
 
-    await handlePublicExhibitorData(null, envWith(connectedD1()), CORS, url, null);
+    await handlePublicExhibitorData(null, envWith({ connected: true }), CORS, url, null);
 
     assert.deepEqual(calls.find(c => c.action === 'get_folder_images'),
         { method: 'POST', action: 'get_folder_images', folderId: 'CONFIGURED', nocache: null, accessToken: 'owner-token' });
@@ -228,7 +232,7 @@ test('Googleの連携が切れていても、出展者の内容は表示でき�
     cacheHit = null;
     stubWithFolder();
 
-    const res = await handlePublicExhibitorData(null, envWith(fakeD1()), CORS, requestUrl(), null);
+    const res = await handlePublicExhibitorData(null, envWith({ connected: false }), CORS, requestUrl(), null);
     const { success, exhibitors } = await res.json();
 
     assert.equal(success, true);

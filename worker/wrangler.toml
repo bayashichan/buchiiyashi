@@ -36,7 +36,7 @@ IG_USER_ID = "17841465230403689"
 #   Apps Script APIはサービスアカウントに対応しておらず、スクリプト自身のトークンも
 #   操作できない既定のCloudプロジェクトに紐づくため、所有アカウント本人の認証を使う。
 #   コールバックURLは https://<このWorkerのドメイン>/oauth/google/callback
-#   リフレッシュトークンはD1（TICKETS_DB の google_oauth_token）に保存される（管理画面から連携）
+#   リフレッシュトークンはD1の google_oauth 表に保存される（管理画面から連携）。R2は公開URLが付いているので置かない
 #
 # GAS_SCRIPT_ID はもう使っていない（GASが自分のIDを使うため）。設定済みでも無害
 # GOOGLE_SA_KEY ももう使っていない（スプレッドシート作成はGASを動かすアカウントの権限で行う）。設定済みでも無害
@@ -59,7 +59,6 @@ IG_USER_ID = "17841465230403689"
 
 # R2バケットバインディング
 # 画像置き場に加えて、SNS予約投稿のジョブ保存にも使う
-# 上の R2_PUBLIC_URL で誰でも読めるので、資格情報や個人情報は置かないこと
 [[r2_buckets]]
 binding = "R2_BUCKET"
 bucket_name = "buchiiyashi-images"
