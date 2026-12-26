@@ -7,6 +7,7 @@
 
 import { handleSocialAPI, runDueJobs } from './social.js';
 import { handleTicketAPI, handleTicketAdminAPI, runTicketSchedule } from './tickets.js';
+import { handleSeatingAPI } from './seating.js';
 
 export default {
     async fetch(request, env, ctx) {
@@ -41,6 +42,15 @@ export default {
 
         if (url.pathname.startsWith('/api/admin')) {
             return handleAdminAPI(request, env, corsHeaders, url, ctx);
+        }
+
+        // 座席配置（管理画面のパスワードか、AI用の接続キーのどちらかで認証する）
+        if (url.pathname.startsWith('/api/seats/')) {
+            return handleSeatingAPI(request, env, corsHeaders, url, {
+                isAdmin: verifyAuth(request, env).success,
+                loadConfig: () => fetchConfigObject(env),
+                callGas: payload => postToGasAsOwner(env, payload)
+            });
         }
 
         // 申込フォームのスライドプレビュー用の背景画像
@@ -584,6 +594,22 @@ async function postToGas(env, payload) {
     });
 
     return parseGasResponseText(await response.text(), response.status);
+}
+
+/**
+ * 所有アカウント本人のトークンを添えてGASへPOSTする（GASの verifyAdminAccessToken が確かめる）。
+ * GASのURLは誰でも呼べるので、出展者のデータを読み書きする操作はこちらを使う。
+ */
+async function postToGasAsOwner(env, payload) {
+    const accessToken = await getGoogleUserAccessToken(env);
+    const result = await postToGas(env, { ...payload, accessToken });
+    if (!result.success) {
+        const message = result.error || 'GASでの処理に失敗しました';
+        throw new Error(message.startsWith('未対応のアクションです')
+            ? 'GASがまだ新しくなっていません。管理画面の「🚀 デプロイ」タブで「GASをデプロイ」を押してください'
+            : message);
+    }
+    return result;
 }
 
 /**
