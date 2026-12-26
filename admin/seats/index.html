@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>座席配置 | ぶち癒しフェスタ東京</title>
+    <meta name="robots" content="noindex">
+    <link rel="stylesheet" href="style.css?v=20261226">
+</head>
+
+<body>
+
+    <!-- 管理画面 -->
+    <div id="mainScreen" class="hidden">
+        <header>
+            <h1>🗺️<span> 座席配置</span></h1>
+            <div class="header-actions">
+                <button id="sheetBtn" class="btn btn-primary">座席番号をシートへ反映</button>
+                <button id="historyBtn" class="btn btn-secondary">履歴</button>
+                <button id="aiBtn" class="btn btn-secondary">AI連携</button>
+                <a id="backLink" href="../" class="btn btn-secondary">← 管理画面へ戻る</a>
+                <button id="logoutBtn" class="btn btn-secondary">ログアウト</button>
+            </div>
+        </header>
+        <div class="stage">
+            <p id="frameNotice" class="frame-notice hidden">
+                座席配置の画面を読み込めません。通信の状態を確かめて、ページを読み込み直してください。
+            </p>
+            <!-- 図面の編集画面は別アプリ（smart-booth-allocator）。中身は script.js が受け渡す -->
+            <iframe id="frame" title="座席配置の編集画面" allow="clipboard-write"></iframe>
+        </div>
+    </div>
+
+    <!-- ログイン。編集中に期限が切れたときは、図面を残したまま上に重ねる -->
+    <div id="loginScreen" class="hidden">
+        <form id="loginForm" class="login-container">
+            <h1>🗺️ 座席配置</h1>
+            <input type="password" id="passwordInput" placeholder="管理パスワード" aria-label="管理パスワード"
+                autocomplete="current-password">
+            <button id="loginBtn">ログイン</button>
+            <p id="loginError" class="error" role="alert"></p>
+        </form>
+    </div>
+
+    <!-- 座席番号をシートへ反映 -->
+    <dialog id="sheetDialog" aria-labelledby="sheetTitle">
+        <div class="dialog-head">
+            <h2 id="sheetTitle">座席番号をシートへ反映</h2>
+            <button class="close" data-close aria-label="閉じる">×</button>
+        </div>
+        <div id="sheetBody" class="dialog-body"></div>
+        <div class="dialog-foot">
+            <button id="sheetWriteBtn" class="btn btn-primary" disabled>書き込む</button>
+            <button class="btn btn-secondary" data-close>閉じる</button>
+        </div>
+    </dialog>
+
+    <!-- 履歴 -->
+    <dialog id="historyDialog" aria-labelledby="historyTitle">
+        <div class="dialog-head">
+            <h2 id="historyTitle">配置の履歴</h2>
+            <button class="close" data-close aria-label="閉じる">×</button>
+        </div>
+        <div class="dialog-body">
+            <p class="sub">AIの変更は毎回、画面での変更は約10分おきに残ります。戻したあとでも、戻す前の配置に戻せます。</p>
+            <div id="historyBody"></div>
+        </div>
+    </dialog>
+
+    <!-- AI連携 -->
+    <dialog id="aiDialog" aria-labelledby="aiTitle">
+        <div class="dialog-head">
+            <h2 id="aiTitle">AI連携</h2>
+            <button class="close" data-close aria-label="閉じる">×</button>
+        </div>
+        <div class="dialog-body">
+            <p>Claude などのAIに言葉で頼むと、この座席配置を作ったり直したりできます。変更は、開いているこの画面にも15秒ほどで出ます。</p>
+
+            <div id="aiStatus" class="status-line"></div>
+            <div id="aiIssued" class="issued hidden">
+                <label for="aiUrl">接続URL</label>
+                <div class="copy-row">
+                    <input id="aiUrl" type="text" readonly>
+                    <button id="aiCopyBtn" class="btn btn-primary">コピー</button>
+                </div>
+                <p class="sub">このURLはいまだけ表示されます。なくしたら発行し直してください。</p>
+            </div>
+            <div class="btn-row">
+                <button id="aiIssueBtn" class="btn btn-primary">接続URLを発行</button>
+                <button id="aiRevokeBtn" class="btn btn-danger hidden">連携を止める</button>
+            </div>
+            <div id="aiMessage" role="status"></div>
+
+            <h3>Claude への登録</h3>
+            <ol>
+                <li>上のボタンで接続URLを発行し、コピーする</li>
+                <li>Claude の設定にある「コネクタ」で「カスタムコネクタを追加」を選ぶ</li>
+                <li>名前に「座席配置」、URLにコピーした接続URLを入れて追加する</li>
+            </ol>
+
+            <h3>頼み方の例</h3>
+            <ul>
+                <li>会場は幅27m・奥行18m、入口は下の真ん中。申込データを取り込んで席を作って</li>
+                <li>備考に書かれた希望を見て、隣どうしにしたほうがよい人を教えて</li>
+                <li>A-03 と B-05 を入れ替えて</li>
+                <li>さっきの変更を元に戻して</li>
+            </ul>
+
+            <h3>AIにできること・できないこと</h3>
+            <p>
+                できるのは、座席配置を見る・変える・前の版に戻すことと、出展名・カテゴリ・申込内容・スタッフメモ・備考を読むことです。
+                氏名・メールアドレス・電話番号・住所は渡しません。スプレッドシートへの書き込みもできません。
+            </p>
+            <p class="warn-text">接続URLを知っている人は、だれでも上の操作ができます。管理パスワードと同じように扱ってください。</p>
+        </div>
+    </dialog>
+
+    <script src="script.js?v=20261226"></script>
+</body>
+
+</html>

@@ -15,3 +15,14 @@ Apps Script エディタへの貼り付けや clasp は使わない。
 
 申込時の確認メール（`gas/mail_template.html`）と、同じ内容を送るLINE通知
 （`gas/code.gs` の `buildLineConfirmationText`）は、片方を直したらもう片方も合わせる。
+
+## 座席配置（admin/seats/）
+
+- 図面の画面と並べ方の計算、AI（MCP）の入口は別リポジトリ `bayashichan/smart-booth-allocator`（Vercel、`main` から自動デプロイ）。
+  `admin/seats/` はそれを iframe で開き、postMessage で「読む・保存する」を中継する。管理パスワードは iframe に渡さない。
+- 配置の保存先は Worker の `/api/seats/`（`worker/src/seating.js`、D1）。管理画面とAIが同じ配置を編集する。
+  R2の画像用バケットは公開URLが付いているので、配置や接続キーを置かない。
+- 申込データの読み取りと座席番号の書き込みは GAS の `get_seating_applicants` / `write_seat_numbers`。
+  氏名・メール・電話・住所は座席配置へ渡さない。
+- 両方のリポジトリにまたがる変更は、`smart-booth-allocator` を先に `main` へ入れる。
+- AIの接続キーでできるのは配置の読み書きと復元まで。シートへの書き込みとキーの発行は管理者だけ。

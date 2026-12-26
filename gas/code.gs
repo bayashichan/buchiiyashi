@@ -563,6 +563,122 @@ function getExhibitorList(spreadsheetId) {
 }
 
 // ========================================
+// 座席配置との連携（管理画面の「座席配置」用）
+// ========================================
+const SEAT_NUMBER_HEADER = '座席番号';
+
+/**
+ * 申込の行を見分けるキー。申込日時とメールアドレスから作る。
+ *
+ * 行番号は、行を消す・並べ替えると別の人を指してしまう。座席配置は何日もかけて直すので、
+ * 行が動いても同じ人を指せるものが要る。メールアドレスそのものは座席配置に渡さない。
+ */
+function seatingApplicantKey(submittedAt, email) {
+  const source = `${String(submittedAt || '').trim()}|${normalizeEmailAddress(email).toLowerCase()}`;
+  const digest = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256, source, Utilities.Charset.UTF_8);
+  return digest.slice(0, 10).map(b => ((b + 256) % 256).toString(16).padStart(2, '0')).join('');
+}
+
+/** 「申込データ」を、見出し名で引ける形にして読む。同じキーの行には -2, -3 … を付けて区別する */
+function readSeatingSheet(spreadsheetId) {
+  if (!spreadsheetId) throw new Error('spreadsheetId is required');
+  const sheet = SpreadsheetApp.openById(spreadsheetId).getSheetByName(CONFIG.SHEET_NAME);
+  if (!sheet) throw new Error(`「${CONFIG.SHEET_NAME}」シートが見つかりません`);
+
+  const values = sheet.getDataRange().getValues();
+  const headers = (values[0] || []).map(h => String(h).trim());
+  const cell = (row, header) => {
+    const idx = headers.indexOf(header);
+    const value = idx > -1 ? row[idx] : '';
+    return value === undefined || value === null ? '' : String(value).trim();
+  };
+
+  const seen = {};
+  const rows = values.slice(1).map((row, i) => {
+    const base = seatingApplicantKey(cell(row, '申込日時'), cell(row, 'メールアドレス'));
+    seen[base] = (seen[base] || 0) + 1;
+    return {
+      rowNumber: i + 2,
+      key: seen[base] > 1 ? `${base}-${seen[base]}` : base,
+      cancelled: isCancelledSeatCell(row[0]),
+      get: header => cell(row, header)
+    };
+  }).filter(r => r.get('出展名'));
+
+  return { sheet, headers, rows };
+}
+
+/**
+ * 座席配置に必要な項目だけを返す。
+ *
+ * 氏名・連絡先・住所・LINEのIDは返さない。座席配置のデータは、設営スタッフへの共有やAIへの指示にも
+ * 使われるため、もともと持たせないでおく。キャンセルした方（A列に「キャンセル」）は含めない。
+ */
+function getSeatingApplicants(params) {
+  verifyAdminAccessToken(params.accessToken);
+  const { rows } = readSeatingSheet(params.spreadsheetId);
+
+  return {
+    success: true,
+    applicants: rows.filter(r => !r.cancelled).map(r => ({
+      key: r.key,
+      seatNumber: r.get(SEAT_NUMBER_HEADER),
+      exhibitorName: r.get('出展名'),
+      category: r.get('出展カテゴリ'),
+      boothName: r.get('出展ブース'),
+      power: r.get('コンセント') === 'あり',
+      extraChairs: parseInt(r.get('椅子追加'), 10) || 0,
+      extraStaff: parseInt(r.get('参加人数追加オプション'), 10) || 0,
+      equipment: r.get('ボディーブース持ち込み物品'),
+      staffNote: r.get('スタッフメモ'),
+      remarks: r.get('備考・質問')
+    }))
+  };
+}
+
+/**
+ * 座席番号を「申込データ」へ書き込む。
+ *
+ * entries: [{ key, seatNumber, expected }]
+ *   expected は、管理画面で確認したときにシートに入っていた値。いまの値と違えば、
+ *   確認のあとに誰かが直したということなので、上書きせずに飛ばして知らせる。
+ * キャンセルした方の行には書かない（書くと「キャンセル」の文字が消え、出展者に戻ってしまう）。
+ */
+function writeSeatNumbers(params) {
+  verifyAdminAccessToken(params.accessToken);
+  const entries = Array.isArray(params.entries) ? params.entries : [];
+  if (entries.length === 0) throw new Error('書き込む座席番号がありません');
+
+  const { sheet, headers, rows } = readSeatingSheet(params.spreadsheetId);
+  const column = headers.indexOf(SEAT_NUMBER_HEADER) + 1;
+  if (column < 1) throw new Error(`「${SEAT_NUMBER_HEADER}」の列が見つかりません`);
+
+  const byKey = {};
+  rows.forEach(r => { byKey[r.key] = r; });
+
+  let written = 0;
+  const skipped = [];
+  entries.forEach(entry => {
+    const row = byKey[entry.key];
+    const name = row ? row.get('出展名') : String(entry.exhibitorName || '');
+    const skip = reason => skipped.push({ key: entry.key, exhibitorName: name, reason });
+
+    if (!row) return skip('シートに見つかりません');
+    if (row.cancelled) return skip('キャンセルになっています');
+    if (row.get(SEAT_NUMBER_HEADER) !== String(entry.expected || '').trim()) {
+      return skip(`確認のあとに「${row.get(SEAT_NUMBER_HEADER) || '空欄'}」へ変わっています`);
+    }
+
+    // 「1-2」のような番号が日付に変わらないよう、文字列として入れる
+    sheet.getRange(row.rowNumber, column).setNumberFormat('@').setValue(String(entry.seatNumber || '').trim());
+    written++;
+  });
+
+  return { success: true, written, skipped };
+}
+
+// ========================================
 // ブースごとの申込数（定員・残枠）
 // ========================================
 // 「出展ブース」列の定位置（addEventHeaderRow の並び）。見出しが見つからないときに使う
@@ -847,6 +963,13 @@ function doPost(e) {
         .createTextOutput(JSON.stringify(slideResult))
         .setMimeType(ContentService.MimeType.JSON);
     }
+
+    // 座席配置に使う出展者データ（読むだけなので、申込の受付を待たせないようロックの外で返す）
+    if (params.action === 'get_seating_applicants') {
+      return ContentService
+        .createTextOutput(JSON.stringify(getSeatingApplicants(params)))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
   } catch (error) {
     return ContentService
       .createTextOutput(JSON.stringify({ success: false, error: error.message }))
@@ -903,6 +1026,14 @@ function doPost(e) {
     // LINE管理アプリへ送り直す申込者（管理画面用）
     if (params.action === 'get_line_manager_targets') {
       const result = getLineManagerTargets(params);
+      return ContentService
+        .createTextOutput(JSON.stringify(result))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 座席配置で決めた座席番号を「申込データ」へ書き込む（管理画面用）
+    if (params.action === 'write_seat_numbers') {
+      const result = writeSeatNumbers(params);
       return ContentService
         .createTextOutput(JSON.stringify(result))
         .setMimeType(ContentService.MimeType.JSON);
