@@ -11,6 +11,7 @@
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/index.js';
+import { connectedD1, fakeD1 } from './helpers/bindings.mjs';
 
 const GAS_URL = 'https://script.google.com/macros/s/TEST/exec';
 const realFetch = globalThis.fetch;
@@ -25,12 +26,7 @@ function makeEnv({ connected = true } = {}) {
         GAS_URL,
         GOOGLE_OAUTH_CLIENT_ID: 'client-id',
         GOOGLE_OAUTH_CLIENT_SECRET: 'client-secret',
-        R2_BUCKET: {
-            async get(key) {
-                if (!connected || key !== 'config/google-oauth.json') return null;
-                return { text: async () => JSON.stringify({ refresh_token: 'refresh' }) };
-            }
-        }
+        TICKETS_DB: connected ? connectedD1() : fakeD1()
     };
 }
 

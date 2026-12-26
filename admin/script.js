@@ -3041,7 +3041,7 @@ async function loadGoogleOAuthStatus() {
                 + '\n登録済みなのに出る場合は、変数を保存したあと「デプロイ」を押して新しいバージョンを反映させる必要があります。';
         } else if (!result.hasStorage) {
             statusEl.className = 'status error';
-            statusEl.textContent = '⚠️ R2バケット(R2_BUCKET)が見えていません。連携情報を保存できません。';
+            statusEl.textContent = '⚠️ データベース(TICKETS_DB)が見えていません。連携情報を保存できません。';
         } else if (result.connected) {
             statusEl.className = 'status success';
             const when = result.connectedAt ? new Date(result.connectedAt).toLocaleString('ja-JP') : '';
@@ -3085,7 +3085,8 @@ async function connectGoogle() {
 
 // 連携を解除する
 async function disconnectGoogle() {
-    if (!confirm('Googleアカウントの連携を解除します。GASのデプロイができなくなりますが、よろしいですか？')) return;
+    if (!confirm('Googleアカウントの連携を解除し、いまの認証情報をGoogle側でも無効にします。\n'
+        + '連携し直すまで、出展者一覧・メール送信・キャンセル待ち・GASのデプロイなどが使えなくなります。よろしいですか？')) return;
 
     showLoading();
     try {
@@ -3094,7 +3095,8 @@ async function disconnectGoogle() {
             headers: { 'Authorization': `Bearer ${authToken}` }
         });
         if (response.status === 401) return handleLogout();
-        await response.json();
+        const result = await response.json();
+        if (!result.success) throw new Error(result.error || '不明なエラー');
         await loadGoogleOAuthStatus();
     } catch (error) {
         console.error('Disconnect Google error:', error);

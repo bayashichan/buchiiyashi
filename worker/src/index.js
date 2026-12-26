@@ -8,6 +8,15 @@
 import { handleSocialAPI, runDueJobs } from './social.js';
 import { handleTicketAPI, handleTicketAdminAPI, runTicketSchedule } from './tickets.js';
 import { handleSeatingAPI } from './seating.js';
+import { getGasJson, postToGas, postToGasAsOwner, readGasAsOwner } from './gas.js';
+import {
+    disconnectGoogleOAuth,
+    getGoogleOAuthStatus,
+    getGoogleUserAccessToken,
+    handleGoogleOAuthCallback,
+    moveTokenOutOfPublicBucket,
+    startGoogleOAuth
+} from './google-oauth.js';
 
 export default {
     async fetch(request, env, ctx) {
@@ -102,6 +111,13 @@ export default {
                     }
                 })
                 .catch(err => console.error('整理券スケジューラ エラー:', err))
+        );
+
+        // 以前、公開URLの付いたR2バケットに保存していたGoogle連携のトークンを、D1へ移して消す。
+        // 移し終わったあとは何もしない
+        ctx.waitUntil(
+            moveTokenOutOfPublicBucket(env)
+                .catch(err => console.error('R2に残っているトークンの移動に失敗:', err.message))
         );
     }
 };
@@ -556,85 +572,6 @@ function generateConfigJs(config) {
     return lines.join('\n');
 }
 
-// ========================================
-// GAS連携（応答の読み取り）
-// ========================================
-/**
- * GASからの応答をJSONとして読む。
- *
- * GASが例外を投げたり承認が必要な状態だと、JSONではなくHTMLのエラーページが返る。
- * それをそのままJSONとして読むと「Unexpected token '<'」としか分からず、
- * Googleが何を言っているのか追えない。中身を添えて投げ直す。
- */
-export function parseGasResponseText(text, status) {
-    try {
-        return JSON.parse(text);
-    } catch (e) {
-        const snippet = text
-            .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-            .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-            .replace(/<[^>]+>/g, ' ')
-            .replace(/\s+/g, ' ')
-            .trim()
-            .slice(0, 400);
-        throw new Error(
-            `GASがJSONではない応答を返しました (HTTP ${status})。\n`
-            + `Googleからの表示: ${snippet || '(本文なし)'}`
-        );
-    }
-}
-
-// GASのWebアプリへPOSTしてJSONを受け取る
-async function postToGas(env, payload) {
-    const response = await fetch(env.GAS_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        redirect: 'follow'
-    });
-
-    return parseGasResponseText(await response.text(), response.status);
-}
-
-/**
- * 所有アカウント本人のトークンを添えてGASへPOSTする（GASの verifyAdminAccessToken が確かめる）。
- * GASのURLは誰でも呼べるので、出展者のデータを読み書きする操作はこちらを使う。
- */
-async function postToGasAsOwner(env, payload) {
-    const accessToken = await getGoogleUserAccessToken(env);
-    const result = await postToGas(env, { ...payload, accessToken });
-    if (!result.success) {
-        const message = result.error || 'GASでの処理に失敗しました';
-        throw new Error(message.startsWith('未対応のアクションです')
-            ? 'GASがまだ新しくなっていません。管理画面の「🚀 デプロイ」タブで「GASをデプロイ」を押してください'
-            : message);
-    }
-    return result;
-}
-
-/**
- * GASのWebアプリをGETで叩いてJSONを受け取る。
- *
- * paramsはクエリパラメータ。値がnull/undefinedのものは付けない。
- * POST側と同じく、HTMLが返ったらGoogleの文言を添えて投げ直す。
- */
-async function getGasJson(env, params) {
-    const gasUrl = new URL(env.GAS_URL);
-    Object.entries(params).forEach(([key, value]) => {
-        if (value !== null && value !== undefined && value !== '') {
-            gasUrl.searchParams.append(key, value);
-        }
-    });
-
-    const response = await fetch(gasUrl.toString(), {
-        method: 'GET',
-        headers: { 'User-Agent': 'Cloudflare-Worker' },
-        redirect: 'follow'
-    });
-
-    return parseGasResponseText(await response.text(), response.status);
-}
-
 /**
  * GASのデプロイ。実際の反映はGAS側（selfUpdateFromRepo）が行う。
  *
@@ -705,11 +642,11 @@ async function createSpreadsheet(env, body, corsHeaders) {
 // 出展者一覧・画像生成API
 // ========================================
 
-// 出展者一覧取得
+// 出展者一覧取得（氏名・メールアドレスを含む）
 async function getExhibitors(env, spreadsheetId, corsHeaders) {
     try {
         // GASがHTMLを返したときは、そのまま素通しせずGoogleの文言をエラーにして返す
-        const data = await getGasJson(env, { action: 'get_exhibitors', spreadsheetId });
+        const data = await readGasAsOwner(env, { action: 'get_exhibitors', spreadsheetId });
 
         return new Response(JSON.stringify(data), {
             headers: { ...corsHeaders, 'Content-Type': 'application/json' }
@@ -743,17 +680,9 @@ async function getBoothCounts(env, spreadsheetId, corsHeaders) {
 // 確認サイト参照先の候補フォルダ一覧取得（GASへ中継）
 async function getImageFolders(env, corsHeaders) {
     try {
-        const gasUrl = new URL(env.GAS_URL);
-        gasUrl.searchParams.append('action', 'list_image_folders');
+        const data = await readGasAsOwner(env, { action: 'list_image_folders' });
 
-        const response = await fetch(gasUrl.toString(), {
-            method: 'GET',
-            headers: { 'User-Agent': 'Cloudflare-Worker' },
-            redirect: 'follow'
-        });
-
-        const data = await response.text();
-        return new Response(data, {
+        return new Response(JSON.stringify(data), {
             headers: { ...corsHeaders, 'Content-Type': 'application/json' }
         });
     } catch (error) {
@@ -846,8 +775,10 @@ async function resendConfirmation(env, body, corsHeaders) {
             });
         }
 
+        const accessToken = await getGoogleUserAccessToken(env);
         const result = await postToGas(env, {
             action: 'resend_confirmation_email',
+            accessToken,
             spreadsheetId: spreadsheetId || '',
             rowIds,
             testEmail: testEmail || ''
@@ -2459,7 +2390,6 @@ async function refreshPublicExhibitorData(env, url, corsHeaders, ctx) {
 // 出展者データの組み立て（GASと設定から作る、個人情報を除いた公開用の中身）
 async function buildPublicExhibitorPayload(env, url) {
     const spreadsheetId = url.searchParams.get('sid');
-    const folderIdParam = url.searchParams.get('folderId');
     const bypassCache = url.searchParams.get('nocache') === '1';
 
     // 1. 設定を取得 (GitHubから)
@@ -2475,13 +2405,15 @@ async function buildPublicExhibitorPayload(env, url) {
         });
     })();
 
-    // 画像索引が取れなくても登録内容は見せたいので、ここだけは失敗を握って空で返す
+    // 画像索引が取れなくても登録内容は見せたいので、ここだけは失敗を握って空で返す。
+    // フォルダは管理画面で設定したものだけを使う。所有アカウントの権限で読み、フォルダを
+    // リンク公開にする処理でもあるので、訪問者がURLで別のフォルダを指定できてはいけない
     const imagesPromise = (async () => {
         try {
-            const folderId = folderIdParam || (await configPromise).introImagesFolderId;
+            const folderId = (await configPromise).introImagesFolderId;
             if (!folderId) return { success: true, images: {} };
 
-            return await getGasJson(env, {
+            return await readGasAsOwner(env, {
                 action: 'get_folder_images',
                 folderId,
                 // GAS側のキャッシュも一緒に素通しする
@@ -2525,6 +2457,8 @@ async function buildPublicExhibitorPayload(env, url) {
             .replace(/[ 　\-_.\(\)（）!！?？｜|\/／\\＼:：*＊"＂”<＜>＞]/g, "")
             .toLowerCase();
 
+        // 確認サイトとSNS投稿の画面で使う項目だけを返す。申込時の写真のURL（photoUrl）は、
+        // Driveで開くと「氏名.jpg」というファイル名が見えるので載せない
         return {
             id: ex.id,
             exhibitorName: ex.exhibitorName,
@@ -2532,7 +2466,6 @@ async function buildPublicExhibitorPayload(env, url) {
             shortPR: ex.shortPR,
             selfIntro: ex.selfIntro,
             snsLinks: ex.snsLinks,
-            photoUrl: ex.photoUrl,
             // フォルダ内の画像ID（「番号_出展名.jpg」形式のファイル名にも対応）
             introImageId: imageMap[normalizedName] || strippedImageMap[normalizedName] || null,
             seatNumber: ex.seatNumber,
@@ -2588,226 +2521,17 @@ async function loadPublicExhibitorBackup(env, url, corsHeaders) {
 }
 
 // R2に控えるときのキー。参照先ごとに分ける
+// （末尾の __default は、画像フォルダもURLで指定できた頃の名残。それまでの控えを引き継ぐために残す）
 function publicExhibitorBackupKey(url) {
-    const safe = (value) => (value || 'default').replace(/[^A-Za-z0-9_-]/g, '');
-    const sid = safe(url.searchParams.get('sid'));
-    const folderId = safe(url.searchParams.get('folderId'));
-    return `${PUBLIC_DATA_BACKUP_PREFIX}${sid}__${folderId}.json`;
+    const sid = (url.searchParams.get('sid') || 'default').replace(/[^A-Za-z0-9_-]/g, '');
+    return `${PUBLIC_DATA_BACKUP_PREFIX}${sid}__default.json`;
 }
 
-// エッジキャッシュのキー。参照先が変われば別物として扱いたいのでsid/folderIdだけを残し、
+// エッジキャッシュのキー。参照先が変われば別物として扱いたいのでsidだけを残し、
 // nocache等の余計なパラメータは落として同じ内容が別キーに散らばらないようにする
 function publicExhibitorCacheKey(url) {
     const keyUrl = new URL(url.origin + url.pathname);
     const sid = url.searchParams.get('sid');
-    const folderId = url.searchParams.get('folderId');
     if (sid) keyUrl.searchParams.set('sid', sid);
-    if (folderId) keyUrl.searchParams.set('folderId', folderId);
     return new Request(keyUrl.toString(), { method: 'GET' });
-}
-
-// ========================================
-// Google連携（デプロイ用のユーザー認証）
-// ========================================
-//
-// Apps Script API はサービスアカウントに対応していない。書き込み時に
-// 「アカウントごとの有効化設定がない」として403になるが、サービスアカウントには
-// その設定ページ自体が存在しないため回避できない。
-// またスクリプト自身のトークンを使うと、Apps Scriptが自動作成した既定のCloud
-// プロジェクトに紐づく。このプロジェクトはGoogle管理で利用者が操作できず、
-// Apps Script APIを有効化できない。
-//
-// そこで、所有アカウント本人のOAuth認証を一度だけ通し、そのリフレッシュトークンで
-// デプロイする。認証情報は操作可能なCloudプロジェクトのものになるため、どちらの
-// 制約にも当たらない。
-
-const OAUTH_SCOPES = [
-    'https://www.googleapis.com/auth/script.projects',
-    'https://www.googleapis.com/auth/script.deployments'
-].join(' ');
-
-const OAUTH_TOKEN_KEY = 'config/google-oauth.json';
-const OAUTH_STATE_PREFIX = 'oauth-state/';
-const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
-
-// このWorker自身のコールバックURL。OAuthクライアントにこの値の登録が必要
-function oauthRedirectUri(requestUrl) {
-    return `${new URL(requestUrl).origin}/oauth/google/callback`;
-}
-
-// 連携を開始するURLを組み立てる
-async function startGoogleOAuth(env, request, corsHeaders) {
-    const missing = [];
-    if (!env.GOOGLE_OAUTH_CLIENT_ID) missing.push('GOOGLE_OAUTH_CLIENT_ID');
-    if (!env.GOOGLE_OAUTH_CLIENT_SECRET) missing.push('GOOGLE_OAUTH_CLIENT_SECRET');
-    if (missing.length > 0) {
-        return new Response(JSON.stringify({
-            error: `Workerから次のシークレットが見えていません: ${missing.join(', ')}`
-        }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
-    }
-
-    // 第三者にコールバックを踏ませても連携が成立しないよう、stateを控えて照合する
-    const state = crypto.randomUUID();
-    await env.R2_BUCKET.put(OAUTH_STATE_PREFIX + state, JSON.stringify({ createdAt: Date.now() }), {
-        httpMetadata: { contentType: 'application/json' }
-    });
-
-    const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
-    url.searchParams.set('client_id', env.GOOGLE_OAUTH_CLIENT_ID);
-    url.searchParams.set('redirect_uri', oauthRedirectUri(request.url));
-    url.searchParams.set('response_type', 'code');
-    url.searchParams.set('scope', OAUTH_SCOPES);
-    // リフレッシュトークンを受け取るために必要。promptを付けないと2回目以降返らない
-    url.searchParams.set('access_type', 'offline');
-    url.searchParams.set('prompt', 'consent');
-    url.searchParams.set('state', state);
-
-    return new Response(JSON.stringify({ url: url.toString() }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-    });
-}
-
-/**
- * Googleからのリダイレクトを受ける。
- *
- * ブラウザから直接開かれるため管理画面の認証ヘッダーが付かない。
- * 代わりに、連携開始時に控えたstateと一致することを確認する。
- */
-async function handleGoogleOAuthCallback(env, request) {
-    const page = (title, body) => new Response(
-        `<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8">`
-        + `<meta name="viewport" content="width=device-width, initial-scale=1">`
-        + `<title>${title}</title></head>`
-        + `<body style="font-family:sans-serif; line-height:1.8; padding:40px; max-width:600px; margin:0 auto;">`
-        + body + '</body></html>',
-        { status: 200, headers: { 'Content-Type': 'text/html; charset=UTF-8' } }
-    );
-
-    const url = new URL(request.url);
-    const error = url.searchParams.get('error');
-    if (error) {
-        return page('連携できませんでした', `<h1>連携できませんでした</h1><p>${error}</p>`);
-    }
-
-    const code = url.searchParams.get('code');
-    const state = url.searchParams.get('state');
-    if (!code || !state) {
-        return page('連携できませんでした', '<h1>連携できませんでした</h1><p>パラメータが足りません。</p>');
-    }
-
-    const stateKey = OAUTH_STATE_PREFIX + state;
-    const savedState = await env.R2_BUCKET.get(stateKey);
-    if (!savedState) {
-        return page('連携できませんでした',
-            '<h1>連携できませんでした</h1><p>この連携リンクは無効か、期限切れです。管理画面からやり直してください。</p>');
-    }
-    await env.R2_BUCKET.delete(stateKey);
-
-    const saved = JSON.parse(await savedState.text());
-    if (Date.now() - saved.createdAt > OAUTH_STATE_TTL_MS) {
-        return page('連携できませんでした',
-            '<h1>連携できませんでした</h1><p>連携の有効期限（10分）が切れています。管理画面からやり直してください。</p>');
-    }
-
-    const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-            code,
-            client_id: env.GOOGLE_OAUTH_CLIENT_ID,
-            client_secret: env.GOOGLE_OAUTH_CLIENT_SECRET,
-            redirect_uri: oauthRedirectUri(request.url),
-            grant_type: 'authorization_code'
-        })
-    });
-
-    const token = await tokenResponse.json();
-    if (!tokenResponse.ok || !token.refresh_token) {
-        console.error('OAuth token exchange failed:', token);
-        return page('連携できませんでした',
-            `<h1>連携できませんでした</h1><p>${token.error_description || token.error || 'リフレッシュトークンが返りませんでした'}</p>`);
-    }
-
-    await env.R2_BUCKET.put(OAUTH_TOKEN_KEY, JSON.stringify({
-        refresh_token: token.refresh_token,
-        connected_at: new Date().toISOString()
-    }), { httpMetadata: { contentType: 'application/json' } });
-
-    return page('連携が完了しました',
-        '<h1>✅ 連携が完了しました</h1><p>このタブを閉じて、管理画面に戻ってください。</p>'
-        + '<p>「GASをデプロイ」が使えるようになります。</p>');
-}
-
-// 連携状態を返す（管理画面の表示用）
-async function getGoogleOAuthStatus(env, corsHeaders) {
-    const stored = env.R2_BUCKET ? await env.R2_BUCKET.get(OAUTH_TOKEN_KEY) : null;
-
-    // 「未設定」だけでは、名前の打ち間違いなのか反映されていないのか切り分けられない。
-    // どの名前が見えていないかを返す（値そのものは返さない）
-    const missing = [];
-    if (!env.GOOGLE_OAUTH_CLIENT_ID) missing.push('GOOGLE_OAUTH_CLIENT_ID');
-    if (!env.GOOGLE_OAUTH_CLIENT_SECRET) missing.push('GOOGLE_OAUTH_CLIENT_SECRET');
-    const configured = missing.length === 0;
-
-    let connectedAt = null;
-    if (stored) {
-        try {
-            connectedAt = JSON.parse(await stored.text()).connected_at || null;
-        } catch (e) {
-            connectedAt = null;
-        }
-    }
-
-    return new Response(JSON.stringify({
-        success: true,
-        configured,
-        missing,
-        // R2が無いとリフレッシュトークンを保存できない
-        hasStorage: !!env.R2_BUCKET,
-        connected: !!stored,
-        connectedAt
-    }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
-}
-
-// 連携を解除する
-async function disconnectGoogleOAuth(env, corsHeaders) {
-    await env.R2_BUCKET.delete(OAUTH_TOKEN_KEY);
-    return new Response(JSON.stringify({ success: true }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-    });
-}
-
-// 保存済みのリフレッシュトークンからアクセストークンを取得する
-async function getGoogleUserAccessToken(env) {
-    if (!env.GOOGLE_OAUTH_CLIENT_ID || !env.GOOGLE_OAUTH_CLIENT_SECRET) {
-        throw new Error('GOOGLE_OAUTH_CLIENT_ID / GOOGLE_OAUTH_CLIENT_SECRET が未設定です');
-    }
-
-    const stored = await env.R2_BUCKET.get(OAUTH_TOKEN_KEY);
-    if (!stored) {
-        throw new Error('Googleアカウントが未連携です。デプロイタブの「Googleアカウントを連携」から連携してください');
-    }
-
-    const { refresh_token } = JSON.parse(await stored.text());
-
-    const response = await fetch('https://oauth2.googleapis.com/token', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-            refresh_token,
-            client_id: env.GOOGLE_OAUTH_CLIENT_ID,
-            client_secret: env.GOOGLE_OAUTH_CLIENT_SECRET,
-            grant_type: 'refresh_token'
-        })
-    });
-
-    const token = await response.json();
-    if (!response.ok || !token.access_token) {
-        // 連携が取り消された・期限切れの場合はここに来る。やり直せることを伝える
-        throw new Error(
-            `Googleとの連携が無効になっています（${token.error_description || token.error || response.status}）。\n`
-            + 'デプロイタブの「Googleアカウントを連携」からやり直してください。'
-        );
-    }
-    return token.access_token;
 }

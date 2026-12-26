@@ -62,7 +62,6 @@ async function loadData() {
         // クエリパラメータがあれば引き継ぐ（デバッグ等用）
         const params = new URLSearchParams(window.location.search);
         if (params.has('sid')) url.searchParams.append('sid', params.get('sid'));
-        if (params.has('folderId')) url.searchParams.append('folderId', params.get('folderId'));
         // 修正直後の確認用。?nocache=1 を付けるとキャッシュを素通しして取り直す
         if (params.get('nocache') === '1') url.searchParams.append('nocache', '1');
 

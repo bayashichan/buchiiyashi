@@ -11,6 +11,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { connectedD1, fakeD1 } from './helpers/bindings.mjs';
 
 // Workers のグローバル。importより先に用意しておく
 const cacheCalls = { put: [] };
@@ -160,4 +161,76 @@ test('5分以内のキャッシュはGASを叩かない', async () => {
     await Promise.all(background);
     assert.equal(gasCalls, 0);
     assert.equal(background.length, 0);
+});
+
+// ============================================================
+// 来訪者に返す内容
+// ============================================================
+
+const FULL_EXHIBITOR = {
+    id: 1, seatNumber: 'A-1', submittedAt: '2026/10/01', name: '山田 花子', email: 'hanako@example.com',
+    exhibitorName: '花の店', menuName: '占い', advanceReservation: '可', selfIntro: 'はじめまして', shortPR: 'PR',
+    boothName: '内側半テーブル', photoUrl: 'https://lh3.googleusercontent.com/d/PHOTO', snsLinks: [], specialtyGenres: '占術'
+};
+
+/** 画像フォルダを設定済みの状態。GASへの呼び出しを記録する */
+function stubWithFolder() {
+    const calls = [];
+    globalThis.fetch = async (input, init = {}) => {
+        const target = String(input);
+        if (target.startsWith('https://api.github.com/')) {
+            return new Response(JSON.stringify({ ...CONFIG, introImagesFolderId: 'CONFIGURED' }));
+        }
+        if (target === 'https://oauth2.googleapis.com/token') return new Response('{"access_token":"owner-token"}');
+        const params = init.method === 'POST'
+            ? JSON.parse(init.body)
+            : Object.fromEntries(new URL(target).searchParams);
+        calls.push({ method: init.method, ...params });
+        return new Response(JSON.stringify(params.action === 'get_folder_images'
+            ? { success: true, images: { '花の店': 'INTRO' } }
+            : { success: true, exhibitors: [FULL_EXHIBITOR] }));
+    };
+    return calls;
+}
+
+const envWith = (db) => ({ ...makeEnv(fakeR2()), GOOGLE_OAUTH_CLIENT_ID: 'id', GOOGLE_OAUTH_CLIENT_SECRET: 'secret', TICKETS_DB: db });
+
+test('GASが氏名や写真のURLまで返しても、来訪者にも控えにも渡さない', async () => {
+    cacheHit = null;
+    stubWithFolder();
+    const env = envWith(connectedD1());
+
+    const res = await handlePublicExhibitorData(null, env, CORS, requestUrl(), null);
+    const { exhibitors } = await res.json();
+
+    assert.deepEqual(exhibitors, [{
+        id: 1, seatNumber: 'A-1', exhibitorName: '花の店', menuName: '占い', advanceReservation: '可',
+        selfIntro: 'はじめまして', shortPR: 'PR', snsLinks: [], specialtyGenres: '占術', introImageId: 'INTRO'
+    }]);
+    for (const text of env.R2_BUCKET.store.values()) {
+        assert.doesNotMatch(text, /山田|hanako@|PHOTO/);
+    }
+});
+
+test('画像フォルダは管理画面の設定だけを使い、URLで別のフォルダを指定されても開かない', async () => {
+    cacheHit = null;
+    const calls = stubWithFolder();
+    const url = requestUrl();
+    url.searchParams.set('folderId', 'SOMEONE_CHOSEN');
+
+    await handlePublicExhibitorData(null, envWith(connectedD1()), CORS, url, null);
+
+    assert.deepEqual(calls.find(c => c.action === 'get_folder_images'),
+        { method: 'POST', action: 'get_folder_images', folderId: 'CONFIGURED', nocache: null, accessToken: 'owner-token' });
+});
+
+test('Googleの連携が切れていても、出展者の内容は表示できる（画像だけ出ない）', async () => {
+    cacheHit = null;
+    stubWithFolder();
+
+    const res = await handlePublicExhibitorData(null, envWith(fakeD1()), CORS, requestUrl(), null);
+    const { success, exhibitors } = await res.json();
+
+    assert.equal(success, true);
+    assert.deepEqual([exhibitors[0].exhibitorName, exhibitors[0].introImageId], ['花の店', null]);
 });

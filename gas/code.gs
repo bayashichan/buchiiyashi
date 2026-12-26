@@ -110,7 +110,9 @@ const WAITLIST_LABEL = 'キャンセル待ち';
 // メインエントリポイント
 // ========================================
 
-// リピーター検索 (doGet)
+// リピーター検索など (doGet)
+// このURLは公開リポジトリに載っていて、誰でも呼べる。申込フォーム・確認サイトに必要なものだけを置く。
+// 出展者の氏名・連絡先や、それが分かるものを返す処理は handleOwnerReadAction に置くこと。
 function doGet(e) {
   try {
     const action = e.parameter.action;
@@ -201,13 +203,12 @@ function doGet(e) {
         .setMimeType(ContentService.MimeType.JSON);
     }
 
-    // 出展者一覧取得（管理画面用）
+    // 出展者一覧（確認サイト用）。確認サイトに載せる項目だけを返す。
+    // 氏名・メールアドレスまで入った管理画面用の一覧は、doPost の get_exhibitors（トークンが必要）
     if (action === 'get_exhibitors') {
       const spreadsheetId = e.parameter.spreadsheetId || CONFIG.SPREADSHEET_ID;
       const result = getExhibitorList(spreadsheetId);
-      // 画像生成を同時に投げてよいことを管理画面へ知らせる印。
-      // 画像生成をロックの中で動かしていた古いデプロイは返さないので、管理画面は1つずつ投げる
-      result.parallelImages = true;
+      result.exhibitors = result.exhibitors.map(toPublicExhibitor);
 
       return ContentService
         .createTextOutput(JSON.stringify(result))
@@ -222,39 +223,6 @@ function doGet(e) {
         counts: countApplicationsByBooth(spreadsheetId),
         workshopReservations: listWorkshopReservations(spreadsheetId)
       };
-
-      return ContentService
-        .createTextOutput(JSON.stringify(result))
-        .setMimeType(ContentService.MimeType.JSON);
-    }
-
-    // 指定フォルダ内の画像をスキャンしてリストを返す
-    if (action === 'get_folder_images') {
-      const folderId = e.parameter.folderId;
-      if (!folderId) throw new Error('folderId is required');
-      // nocache=1 でキャッシュを素通しし、追加直後の画像もその場で拾えるようにする
-      const result = getFolderImagesList(folderId, e.parameter.nocache === '1');
-
-      return ContentService
-        .createTextOutput(JSON.stringify(result))
-        .setMimeType(ContentService.MimeType.JSON);
-    }
-
-    // Drive上の画像をJPEGへ変換してBase64で返す（SNS投稿用）
-    // InstagramはJPEGしか受け付けないため、PNGで作った画像を変換する
-    if (action === 'get_image_jpeg') {
-      const fileId = e.parameter.fileId;
-      if (!fileId) throw new Error('fileId is required');
-      const result = getImageAsJpegBase64(fileId);
-
-      return ContentService
-        .createTextOutput(JSON.stringify(result))
-        .setMimeType(ContentService.MimeType.JSON);
-    }
-
-    // 確認サイト参照先の候補フォルダ一覧を返す（管理画面用）
-    if (action === 'list_image_folders') {
-      const result = listImageFolders();
 
       return ContentService
         .createTextOutput(JSON.stringify(result))
@@ -560,6 +528,19 @@ function getExhibitorList(spreadsheetId) {
     console.error('getExhibitorList error:', error);
     return { success: false, error: error.message, exhibitors: [] };
   }
+}
+
+// 認証なしで返してよい出展者の項目（確認サイトに載せるもの）。
+// 写真のURLは入れない。申込時の写真は「氏名.jpg」という名前で保存しているので、DriveのファイルIDから氏名が分かる
+const PUBLIC_EXHIBITOR_FIELDS = [
+  'id', 'seatNumber', 'exhibitorName', 'menuName', 'advanceReservation',
+  'selfIntro', 'shortPR', 'snsLinks', 'specialtyGenres'
+];
+
+function toPublicExhibitor(exhibitor) {
+  const result = {};
+  PUBLIC_EXHIBITOR_FIELDS.forEach(field => { result[field] = exhibitor[field]; });
+  return result;
 }
 
 // ========================================
@@ -952,15 +933,60 @@ function handleSlideAction(params) {
   }
 }
 
+// 所有アカウント本人のトークンがあるときだけ応じる読み取り
+const OWNER_READ_ACTIONS = ['get_exhibitors', 'get_folder_images', 'list_image_folders', 'get_image_jpeg'];
+
+/**
+ * 出展者の氏名・連絡先や、Driveの中身を返す action を処理して結果を返す。該当しない action なら null。
+ *
+ * 一覧だけでなくフォルダの中身も対象にしているのは、申込時の写真が「氏名.jpg」という名前で保存されていて、
+ * ファイル名からもファイルIDからも氏名が分かるため。
+ * 読むだけなので、handleSlideAction と同じく doPost のスクリプトロックの外で呼ぶ。
+ */
+function handleOwnerReadAction(params) {
+  if (OWNER_READ_ACTIONS.indexOf(params.action) < 0) return null;
+  verifyAdminAccessToken(params.accessToken);
+
+  switch (params.action) {
+    // 出展者一覧（管理画面用）
+    case 'get_exhibitors': {
+      const result = getExhibitorList(params.spreadsheetId);
+      // 画像生成を同時に投げてよいことを管理画面へ知らせる印。
+      // 画像生成をロックの中で動かしていた古いデプロイは返さないので、管理画面は1つずつ投げる
+      result.parallelImages = true;
+      return result;
+    }
+
+    // 指定フォルダ内の画像の一覧（確認サイトに載せる画像を探す）
+    case 'get_folder_images':
+      if (!params.folderId) throw new Error('folderId is required');
+      // nocache=1 でキャッシュを素通しし、追加直後の画像もその場で拾えるようにする
+      return getFolderImagesList(params.folderId, params.nocache === '1');
+
+    // 確認サイト参照先の候補フォルダ一覧（管理画面用）
+    case 'list_image_folders':
+      return listImageFolders();
+
+    // Drive上の画像をJPEGへ変換してBase64で返す（SNS投稿用）
+    // InstagramはJPEGしか受け付けないため、PNGで作った画像を変換する
+    case 'get_image_jpeg':
+      if (!params.fileId) throw new Error('fileId is required');
+      return getImageAsJpegBase64(params.fileId);
+
+    default:
+      return null;
+  }
+}
+
 // データ受信 (doPost)
 function doPost(e) {
   const params = parsePostParams(e);
 
   try {
-    const slideResult = handleSlideAction(params);
-    if (slideResult) {
+    const readResult = handleSlideAction(params) || handleOwnerReadAction(params);
+    if (readResult) {
       return ContentService
-        .createTextOutput(JSON.stringify(slideResult))
+        .createTextOutput(JSON.stringify(readResult))
         .setMimeType(ContentService.MimeType.JSON);
     }
 
@@ -1016,7 +1042,9 @@ function doPost(e) {
     }
 
     // 申込時自動返信メールの再送アクション（管理画面用）
+    // 申込内容の入ったメールを任意のアドレスへ送れるので、一斉メールと同じくトークンを確かめる
     if (params.action === 'resend_confirmation_email') {
+      verifyAdminAccessToken(params.accessToken);
       const result = resendConfirmationEmails(params.spreadsheetId, params.rowIds, params.testEmail);
       return ContentService
         .createTextOutput(JSON.stringify(result))
