@@ -248,6 +248,26 @@ test('まとめて生成: テンプレートのコピーは1回だけで、1人1
     assert.deepEqual(calls.trashed, ['copy1']);
 });
 
+test('キャンセルした方（A列に「キャンセル」）の画像は、指定されても作らない', () => {
+    const people = [PEOPLE[0], { ...PEOPLE[1], seat: 'キャンセル（12/20）' }, PEOPLE[2]];
+
+    // 一覧を読み込んだあとにキャンセルになった場合（番号で指定される）と、全員を頼む場合（空の配列）
+    for (const ids of [[1, 2, 3], []]) {
+        const { gas, calls, presentations } = makeGoogle({ people, photos: PHOTOS });
+        const result = post(gas, batch(ids));
+
+        assert.deepEqual(result.results.map(r => [r.exhibitorId, r.exhibitorName]), [[1, 'さくら'], [3, 'つばき']]);
+        assert.deepEqual(calls.saved.map(s => s.name), ['さくら_earlySns.png', 'つばき_earlySns.png']);
+        assert.equal(presentations.copy1.slides.length, 2, 'スライドにも入れない');
+    }
+
+    // キャンセルした方だけを指定されたら、テンプレートのコピーも作らない
+    const { gas, calls } = makeGoogle({ people, photos: PHOTOS });
+    const result = post(gas, batch([2]));
+    assert.deepEqual([result.success, result.total], [true, 0]);
+    assert.deepEqual(calls.copies, []);
+});
+
 test('テンプレートに2枚目以降があっても、使うのは1枚目だけ', () => {
     const { gas, calls } = makeGoogle({ people: PEOPLE, photos: PHOTOS, templateSlides: 2 });
 
