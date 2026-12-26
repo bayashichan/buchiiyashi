@@ -434,7 +434,9 @@ test('スライドの結合: 1つのファイルに複数人いても、指定�
 test('出展者一覧: 画像生成を同時に投げてよいことを管理画面へ知らせる', () => {
     const { gas } = makeGoogle({ people: PEOPLE });
 
-    const list = JSON.parse(gas.doGet({ parameter: { action: 'get_exhibitors', spreadsheetId: 'EVENT' } }).getContent());
+    // 管理画面の一覧は本人確認のあるPOSTで読む（確認そのものは personal-data.test.mjs で確かめる）
+    gas.verifyAdminAccessToken = () => {};
+    const list = post(gas, { action: 'get_exhibitors', spreadsheetId: 'EVENT', accessToken: 'owner' });
 
     assert.equal(list.parallelImages, true);
     assert.equal(list.exhibitors.length, 3);

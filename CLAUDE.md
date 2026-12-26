@@ -26,3 +26,12 @@ Apps Script エディタへの貼り付けや clasp は使わない。
   氏名・メール・電話・住所は座席配置へ渡さない。
 - 両方のリポジトリにまたがる変更は、`smart-booth-allocator` を先に `main` へ入れる。
 - AIの接続キーでできるのは配置の読み書きと復元まで。シートへの書き込みとキーの発行は管理者だけ。
+
+## 出展者の個人情報
+
+- GASのURLは公開リポジトリに載っていて、誰でも直接呼べる（管理画面のパスワードは通らない）。
+  氏名・連絡先を返す操作や、それが載ったメールを送る操作を足すときは、必ずPOSTにして
+  `verifyAdminAccessToken(params.accessToken)` で確かめ、Workerからは所有アカウントのトークンを添えて呼ぶ。
+- GETの `get_exhibitors` は内容確認ページ用で、`PUBLIC_EXHIBITOR_FIELDS` の項目だけを返す。
+- Google連携のトークンはD1（`worker/src/google-token.js`）に置く。R2は公開URLが付いているので、秘密の値を置かない。
+- 確かめるテストは `worker/test/personal-data.test.mjs`。
