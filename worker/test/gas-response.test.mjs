@@ -11,7 +11,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseGasResponseText } from '../src/index.js';
+import { parseGasResponseText } from '../src/gas.js';
 
 test('JSONはそのまま読める', () => {
     const result = parseGasResponseText('{"success":true,"exhibitors":[]}', 200);

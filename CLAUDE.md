@@ -32,6 +32,8 @@ Apps Script エディタへの貼り付けや clasp は使わない。
 - GASのURLは公開リポジトリに載っていて、誰でも直接呼べる（管理画面のパスワードは通らない）。
   氏名・連絡先を返す操作や、それが載ったメールを送る操作を足すときは、必ずPOSTにして
   `verifyAdminAccessToken(params.accessToken)` で確かめ、Workerからは所有アカウントのトークンを添えて呼ぶ。
+- Driveの中身（フォルダの一覧・画像）を返す操作も同じ扱いにする。申込時の写真は「氏名.jpg」という名前で
+  保存しているので、ファイル名やファイルIDから氏名が分かる。写真のURL（`photoUrl`）も公開側へ出さない。
 - GETの `get_exhibitors` は内容確認ページ用で、`PUBLIC_EXHIBITOR_FIELDS` の項目だけを返す。
 - Google連携のトークンはD1（`worker/src/google-token.js`）に置く。R2は公開URLが付いているので、秘密の値を置かない。
 - 確かめるテストは `worker/test/personal-data.test.mjs`。

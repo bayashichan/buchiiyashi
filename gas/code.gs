@@ -254,39 +254,6 @@ function doGet(e) {
         .setMimeType(ContentService.MimeType.JSON);
     }
 
-    // 指定フォルダ内の画像をスキャンしてリストを返す
-    if (action === 'get_folder_images') {
-      const folderId = e.parameter.folderId;
-      if (!folderId) throw new Error('folderId is required');
-      // nocache=1 でキャッシュを素通しし、追加直後の画像もその場で拾えるようにする
-      const result = getFolderImagesList(folderId, e.parameter.nocache === '1');
-
-      return ContentService
-        .createTextOutput(JSON.stringify(result))
-        .setMimeType(ContentService.MimeType.JSON);
-    }
-
-    // Drive上の画像をJPEGへ変換してBase64で返す（SNS投稿用）
-    // InstagramはJPEGしか受け付けないため、PNGで作った画像を変換する
-    if (action === 'get_image_jpeg') {
-      const fileId = e.parameter.fileId;
-      if (!fileId) throw new Error('fileId is required');
-      const result = getImageAsJpegBase64(fileId);
-
-      return ContentService
-        .createTextOutput(JSON.stringify(result))
-        .setMimeType(ContentService.MimeType.JSON);
-    }
-
-    // 確認サイト参照先の候補フォルダ一覧を返す（管理画面用）
-    if (action === 'list_image_folders') {
-      const result = listImageFolders();
-
-      return ContentService
-        .createTextOutput(JSON.stringify(result))
-        .setMimeType(ContentService.MimeType.JSON);
-    }
-
     return ContentService
       .createTextOutput(JSON.stringify({ error: `Invalid action (GAS): ${action}` }))
       .setMimeType(ContentService.MimeType.JSON);
@@ -602,10 +569,11 @@ function getExhibitorListForAdmin(params) {
 }
 
 // 誰でも見られる一覧に載せてよい項目（内容確認ページに出すもの）。
-// 項目を足すときは、出展者本人以外に見えてよいものかを確かめること
+// 項目を足すときは、出展者本人以外に見えてよいものかを確かめること。
+// 写真のURL（photoUrl）は入れない。申込時の写真は「氏名.jpg」という名前でDriveに保存しているので、ファイルIDから氏名が分かる
 const PUBLIC_EXHIBITOR_FIELDS = [
   'id', 'seatNumber', 'exhibitorName', 'menuName', 'advanceReservation', 'selfIntro',
-  'shortPR', 'photoUrl', 'snsLinks', 'specialtyGenres'
+  'shortPR', 'snsLinks', 'specialtyGenres'
 ];
 
 /** 公開してよい項目だけの出展者一覧。氏名・メールアドレス・申込日時などは入れない */
@@ -1009,6 +977,36 @@ function handleSlideAction(params) {
   }
 }
 
+const DRIVE_READ_ACTIONS = ['get_folder_images', 'list_image_folders', 'get_image_jpeg'];
+
+/**
+ * Driveの中身を返す action を処理して結果を返す。該当しない action なら null。
+ *
+ * 申込時の写真は「氏名.jpg」という名前で保存しているので、フォルダの一覧から氏名が分かる。
+ * 所有アカウントのトークンを確かめてから応じる。
+ */
+function handleDriveReadAction(params) {
+  if (DRIVE_READ_ACTIONS.indexOf(params.action) < 0) return null;
+  verifyAdminAccessToken(params.accessToken);
+
+  // 指定フォルダ内の画像をスキャンしてリストを返す（内容確認ページに載せる画像を探す）
+  if (params.action === 'get_folder_images') {
+    if (!params.folderId) throw new Error('folderId is required');
+    // nocache=1 でキャッシュを素通しし、追加直後の画像もその場で拾えるようにする
+    return getFolderImagesList(params.folderId, params.nocache === '1');
+  }
+
+  // 確認サイト参照先の候補フォルダ一覧を返す（管理画面用）
+  if (params.action === 'list_image_folders') {
+    return listImageFolders();
+  }
+
+  // Drive上の画像をJPEGへ変換してBase64で返す（SNS投稿用）
+  // InstagramはJPEGしか受け付けないため、PNGで作った画像を変換する
+  if (!params.fileId) throw new Error('fileId is required');
+  return getImageAsJpegBase64(params.fileId);
+}
+
 // データ受信 (doPost)
 function doPost(e) {
   const params = parsePostParams(e);
@@ -1025,6 +1023,14 @@ function doPost(e) {
     if (params.action === 'get_exhibitors') {
       return ContentService
         .createTextOutput(JSON.stringify(getExhibitorListForAdmin(params)))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // Driveの中身（画像フォルダの一覧・画像の変換）
+    const driveResult = handleDriveReadAction(params);
+    if (driveResult) {
+      return ContentService
+        .createTextOutput(JSON.stringify(driveResult))
         .setMimeType(ContentService.MimeType.JSON);
     }
 

@@ -16,6 +16,8 @@
  *   - IG_ACCESS_TOKEN         : 省略時は FB_PAGE_ACCESS_TOKEN を使う
  */
 
+import { readGasAsOwner } from './gas.js';
+
 const GRAPH_VERSION = 'v21.0';
 const GRAPH_BASE = `https://graph.facebook.com/${GRAPH_VERSION}`;
 
@@ -572,12 +574,7 @@ async function isPubliclyReadable(url) {
 
 async function convertToJpegViaGas(env, fileId) {
     try {
-        const gasUrl = new URL(env.GAS_URL);
-        gasUrl.searchParams.append('action', 'get_image_jpeg');
-        gasUrl.searchParams.append('fileId', fileId);
-
-        const res = await fetch(gasUrl.toString(), { redirect: 'follow' });
-        const data = await res.json();
+        const data = await readGasAsOwner(env, { action: 'get_image_jpeg', fileId });
         if (!data.success || !data.base64) return null;
 
         return { bytes: base64ToBytes(data.base64), contentType: 'image/jpeg' };

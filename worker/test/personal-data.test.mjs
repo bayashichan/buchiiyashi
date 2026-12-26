@@ -24,10 +24,12 @@ const BOOTH = '内側半テーブル（標準1名）';
 const ROW = {
     '座席番号': 'A-01', '申込日時': '2026/11/01 10:00:00', '氏名': '山田花子', 'フリガナ': 'ヤマダハナコ',
     'メールアドレス': 'hanako@example.com', '電話番号': '09012345678', '郵便番号': '1000001', '住所': '東京都千代田区1-1',
-    '出展名': '癒しの花', '出展メニュー': 'アロマ', '自己紹介': 'よろしくお願いします', '出展ブース': BOOTH
+    '出展名': '癒しの花', '出展メニュー': 'アロマ', '自己紹介': 'よろしくお願いします', '出展ブース': BOOTH,
+    'プロフィール写真': 'https://lh3.googleusercontent.com/d/PHOTO-ID'
 };
-// 出展名・メニューなどは内容確認ページに出しているもの。それ以外が外へ出たら失敗にする
-const SECRETS = ['山田花子', 'ヤマダハナコ', 'hanako@example.com', '09012345678', '1000001', '東京都千代田区'];
+// 出展名・メニューなどは内容確認ページに出しているもの。それ以外が外へ出たら失敗にする。
+// 申込時の写真は「氏名.jpg」という名前なので、ファイルIDも氏名と同じ扱いにする
+const SECRETS = ['山田花子', 'ヤマダハナコ', 'hanako@example.com', '09012345678', '1000001', '東京都千代田区', 'PHOTO-ID'];
 const assertNoSecrets = (text, where) =>
     SECRETS.forEach(s => assert.ok(!text.includes(s), `${where} の応答に「${s}」が含まれています`));
 
@@ -43,9 +45,27 @@ function loadGas() {
     };
     const cache = new Map();
     const mails = [];
+    // 申込時の写真が入ったDrive。触られたら driveCalls に残す
+    const driveCalls = [];
+    const iterate = items => ({ hasNext: () => items.length > 0, next: () => items.shift() });
+    const photo = {
+        getId: () => 'PHOTO-ID', getName: () => '山田花子.jpg', getMimeType: () => 'image/jpeg',
+        getBlob: () => ({ getContentType: () => 'image/jpeg', getBytes: () => [1] })
+    };
+    const folder = {
+        getId: () => 'folder', getName: () => '第7回', getLastUpdated: () => new Date(0),
+        getFiles: () => iterate([photo]), getFolders: () => iterate([folder]),
+        getSharingAccess: () => 'PRIVATE', setSharing: () => driveCalls.push('setSharing')
+    };
     const context = vm.createContext({
         console: { log() {}, error() {}, warn() {} },
         SpreadsheetApp: { openById: () => ({ getSheetByName: () => sheet, getSheets: () => [sheet] }) },
+        DriveApp: {
+            Access: { ANYONE_WITH_LINK: 'ANYONE_WITH_LINK' }, Permission: { VIEW: 'VIEW' },
+            getFolderById: () => { driveCalls.push('getFolderById'); return folder; },
+            getFileById: () => { driveCalls.push('getFileById'); return photo; }
+        },
+        Utilities: { base64Encode: () => 'BASE64' },
         MailApp: { getRemainingDailyQuota: () => 100 },
         CacheService: {
             getScriptCache: () => ({
@@ -72,7 +92,7 @@ function loadGas() {
 
     const post = body => context.doPost({ postData: { type: 'application/json', contents: JSON.stringify(body) }, parameter: {} }).text;
     const get = parameter => context.doGet({ parameter }).text;
-    return { get, post, mails, cache };
+    return { get, post, mails, cache, driveCalls };
 }
 
 test('URLを直接開いても、出展者一覧に氏名・メールアドレスは入らない', () => {
@@ -115,12 +135,33 @@ test('確認メールを好きな宛先へ送らせることは、所有者に�
     assert.equal(mails[0].to, 'owner@example.com');
 });
 
+test('Driveの中身は、所有者のトークンがあるときだけ返す。断るときはDriveに触らない', () => {
+    const { get, post, driveCalls } = loadGas();
+    const requests = [
+        { action: 'get_folder_images', folderId: 'folder', nocache: '1' },
+        { action: 'list_image_folders' },
+        { action: 'get_image_jpeg', fileId: 'PHOTO-ID' }
+    ];
+    for (const request of requests) {
+        assert.ok(JSON.parse(get(request)).error, `GET ${request.action}`);
+        for (const accessToken of [undefined, '', 'somebody-else']) {
+            assert.equal(JSON.parse(post({ ...request, accessToken })).success, false, `POST ${request.action}`);
+        }
+    }
+    assert.deepEqual(driveCalls, []);
+
+    const [images, folders, jpeg] = requests.map(r => JSON.parse(post({ ...r, accessToken: 'owner' })));
+    assert.deepEqual(images.images, { '山田花子': 'PHOTO-ID' });
+    assert.equal(folders.folders[0].name, '第7回');
+    assert.equal(jpeg.base64, 'BASE64');
+});
+
 test('トークンなしで呼べる操作は、どれも個人情報を返さずメールも送らない', () => {
     const actions = [...new Set([...SOURCE.matchAll(/(?:action === |case )'([a-z_]+)'/g)].map(m => m[1]))]
         // 認証コードの2つは、下のテストで本人確認の流れごと確かめる
         .filter(a => !['send_auth_code', 'verify_auth_code'].includes(a));
     assert.ok(actions.includes('get_waitlist') && actions.includes('generate_batch_images'), '操作の一覧を読み取れていません');
-    const args = { spreadsheetId: 'sheet', rowIds: [1], exhibitorIds: [1], emails: ['x@example.com'], testEmail: 'x@example.com', templateId: 't', imageType: 'intro' };
+    const args = { spreadsheetId: 'sheet', folderId: 'folder', fileId: 'x', rowIds: [1], exhibitorIds: [1], emails: ['x@example.com'], testEmail: 'x@example.com', templateId: 't', imageType: 'intro' };
     for (const action of actions) {
         const { get, post, mails } = loadGas();
         assertNoSecrets(get({ action, ...args }), `GET ${action}`);
@@ -161,7 +202,7 @@ test('コードを送っていない人の分は数えない（他人の受付�
 const GAS_URL = 'https://script.google.com/macros/s/TEST/exec';
 const LEGACY = 'config/google-oauth.json';
 const realFetch = globalThis.fetch;
-let env, r2, calls, gas;
+let env, r2, calls, gas, revoke;
 
 function fakeD1() {
     const db = new DatabaseSync(':memory:');
@@ -186,7 +227,9 @@ beforeEach(() => {
         }
     };
     gas = () => ({ success: true, exhibitors: [] });
+    revoke = () => new Response('{}');
     globalThis.fetch = async (url, init = {}) => {
+        if (String(url) === 'https://oauth2.googleapis.com/revoke') return revoke(init.body.get('token'));
         if (String(url) === 'https://oauth2.googleapis.com/token') {
             assert.equal(init.body.get('refresh_token'), 'refresh');
             return new Response(JSON.stringify({ access_token: 'owner' }));
@@ -235,6 +278,40 @@ test('確認メールの再送は、所有者のトークンを添えて頼む',
     assert.deepEqual(calls[0].rowIds, [1]);
 });
 
+test('画像フォルダの一覧も、所有者のトークンを添えて読む。GASをデプロイするまでの間も読める', async () => {
+    gas = () => ({ success: true, folders: [{ id: 'f' }] });
+    assert.deepEqual((await admin('/api/admin/image-folders')).folders, [{ id: 'f' }]);
+    assert.deepEqual(calls, [{ method: 'POST', action: 'list_image_folders', accessToken: 'owner' }]);
+
+    gas = call => (call.method === 'POST'
+        ? { success: false, error: '未対応のアクションです: list_image_folders。Apps Scriptの…' }
+        : { success: true, folders: [{ id: 'old' }] });
+    assert.deepEqual((await admin('/api/admin/image-folders')).folders, [{ id: 'old' }]);
+    // URLはログに残るので、トークンは載せない
+    assert.deepEqual(calls.at(-1), { method: 'GET', action: 'list_image_folders' });
+});
+
+test('SNS投稿の画像の変換も、所有者のトークンを添えて頼む', async () => {
+    gas = () => ({ success: true, base64: btoa('jpeg') });
+    const toGas = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+        const target = String(url);
+        if (target.startsWith(GAS_URL) || target.startsWith('https://oauth2.')) return toGas(url, init);
+        // DriveはPNGしか返さない。Instagramへの投稿そのものは、ここでは見ない
+        if (/googleusercontent|drive\.google/.test(target)) return new Response('png', { headers: { 'Content-Type': 'image/png' } });
+        return new Response('{"error":{"message":"stub"}}', { status: 400 });
+    };
+    const saved = [];
+    env.R2_BUCKET.put = async (key, _body, options) => { saved.push(options.httpMetadata.contentType); };
+    Object.assign(env, { R2_PUBLIC_URL: 'https://r2.example', IG_USER_ID: 'ig', FB_PAGE_ID: 'fb', FB_PAGE_ACCESS_TOKEN: 't' });
+
+    await admin('/api/admin/social/post', {
+        items: [{ exhibitorName: '花', imageFileId: 'FILE', captions: { instagram: '本文' } }], platforms: ['instagram']
+    });
+    assert.deepEqual(calls, [{ method: 'POST', action: 'get_image_jpeg', fileId: 'FILE', accessToken: 'owner' }]);
+    assert.equal(saved[0], 'image/jpeg');
+});
+
 test('公開URL付きのR2にあったGoogle連携は、読んだときにD1へ移して消す', async () => {
     const status = await admin('/api/admin/google-oauth/status');
     assert.equal(status.connected, true);
@@ -258,5 +335,37 @@ test('連携し直すと前のものは残らず、解除するとどちらか�
     assert.equal(r2.has(LEGACY), false);
     assert.equal((await loadGoogleToken(env)).refresh_token, 'new');
     await deleteGoogleToken(env);
+    assert.equal(await loadGoogleToken(env), null);
+});
+
+test('誰も管理画面を開かなくても、定期実行でR2からD1へ移る', async () => {
+    const jobs = [];
+    const realError = console.error;
+    console.error = () => {}; // 整理券の表はここでは用意しない
+    try {
+        await worker.scheduled({}, env, { waitUntil: p => jobs.push(p) });
+        await Promise.all(jobs);
+    } finally {
+        console.error = realError;
+    }
+    assert.equal(r2.has(LEGACY), false);
+    assert.equal((await loadGoogleToken(env)).refresh_token, 'refresh');
+});
+
+test('連携を解除すると、Google側でもトークンを無効にしてから控えを消す', async () => {
+    const revoked = [];
+    revoke = token => { revoked.push(token); return new Response('{}'); };
+    assert.equal((await admin('/api/admin/google-oauth/disconnect', {})).success, true);
+    assert.deepEqual(revoked, ['refresh']);
+    assert.equal(await loadGoogleToken(env), null);
+});
+
+test('Google側で無効にできなかったら控えを残す。すでに無効なら、そのまま解除する', async () => {
+    revoke = () => new Response('{"error":"backend_error"}', { status: 503 });
+    assert.match((await admin('/api/admin/google-oauth/disconnect', {})).error, /もう一度「連携を解除」/);
+    assert.equal((await loadGoogleToken(env)).refresh_token, 'refresh');
+
+    revoke = () => new Response('{"error":"invalid_token"}', { status: 400 });
+    assert.equal((await admin('/api/admin/google-oauth/disconnect', {})).success, true);
     assert.equal(await loadGoogleToken(env), null);
 });

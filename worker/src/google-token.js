@@ -68,3 +68,56 @@ export async function deleteGoogleToken(env) {
     if (db) await db.prepare('DELETE FROM google_oauth WHERE id = 1').run();
     await env.R2_BUCKET?.delete(LEGACY_R2_KEY);
 }
+
+/** Google側でトークンを無効にする。すでに無効なら、そのまま成功とみなす */
+export async function revokeGoogleToken(refreshToken) {
+    const response = await fetch('https://oauth2.googleapis.com/revoke', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ token: refreshToken })
+    });
+    if (response.ok) return;
+
+    const { error } = await response.json().catch(() => ({}));
+    if (error === 'invalid_token') return;
+
+    throw new Error(
+        `Google側でトークンを無効にできませんでした（${error || response.status}）。\n`
+        + '時間をおいて、もう一度「連携を解除」を押してください。'
+    );
+}
+
+// 保存済みのリフレッシュトークンからアクセストークンを取得する
+export async function getGoogleUserAccessToken(env) {
+    if (!env.GOOGLE_OAUTH_CLIENT_ID || !env.GOOGLE_OAUTH_CLIENT_SECRET) {
+        throw new Error('GOOGLE_OAUTH_CLIENT_ID / GOOGLE_OAUTH_CLIENT_SECRET が未設定です');
+    }
+
+    const stored = await loadGoogleToken(env);
+    if (!stored) {
+        throw new Error('Googleアカウントが未連携です。デプロイタブの「Googleアカウントを連携」から連携してください');
+    }
+
+    const { refresh_token } = stored;
+
+    const response = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+            refresh_token,
+            client_id: env.GOOGLE_OAUTH_CLIENT_ID,
+            client_secret: env.GOOGLE_OAUTH_CLIENT_SECRET,
+            grant_type: 'refresh_token'
+        })
+    });
+
+    const token = await response.json();
+    if (!response.ok || !token.access_token) {
+        // 連携が取り消された・期限切れの場合はここに来る。やり直せることを伝える
+        throw new Error(
+            `Googleとの連携が無効になっています（${token.error_description || token.error || response.status}）。\n`
+            + 'デプロイタブの「Googleアカウントを連携」からやり直してください。'
+        );
+    }
+    return token.access_token;
+}
