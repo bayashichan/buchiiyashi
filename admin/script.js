@@ -1380,6 +1380,16 @@ async function generateImages(exhibitorIds) {
 
         const successCount = countSuccess();
         statusDiv.innerHTML = `✅ 完了: ${successCount}件成功, ${currentGeneratedResults.length - successCount}件失敗（所要時間 ${formatElapsed(Date.now() - startedAt)}）`;
+
+        // GASは生成のたびにシートを読み直し、キャンセルした方の分は作らず結果にも入れない。
+        // 一覧を読み込んだあとにキャンセルになった方がいると件数が合わなくなるので、誰を除いたかを出す
+        const excludedNames = exhibitorIds.filter(id => !resultsById.has(id))
+            .map(id => exhibitors.find(ex => ex.id === id)?.exhibitorName || `ID ${id}`);
+        if (excludedNames.length > 0) {
+            const note = document.createElement('div');
+            note.textContent = `🚫 一覧の読み込み後にキャンセルになった（またはシートから消えた）${excludedNames.length}名は除きました: ${excludedNames.join('、')}`;
+            statusDiv.appendChild(note);
+        }
         
         // 結果が1件以上あれば一括DLボタン群を表示
         if (currentGeneratedResults.length > 0) {
