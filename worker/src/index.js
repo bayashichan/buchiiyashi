@@ -8,6 +8,7 @@
 import { handleSocialAPI, runDueJobs } from './social.js';
 import { handleTicketAPI, handleTicketAdminAPI, runTicketSchedule } from './tickets.js';
 import { handleSeatingAPI } from './seating.js';
+import { loadGoogleToken, saveGoogleToken, deleteGoogleToken } from './google-token.js';
 
 export default {
     async fetch(request, env, ctx) {
@@ -708,8 +709,17 @@ async function createSpreadsheet(env, body, corsHeaders) {
 // 出展者一覧取得
 async function getExhibitors(env, spreadsheetId, corsHeaders) {
     try {
+        // 氏名・メールアドレスを含むので、GASには所有アカウントのトークンを添えて本人確認させる。
         // GASがHTMLを返したときは、そのまま素通しせずGoogleの文言をエラーにして返す
-        const data = await getGasJson(env, { action: 'get_exhibitors', spreadsheetId });
+        const accessToken = await getGoogleUserAccessToken(env);
+        let data = await postToGas(env, {
+            action: 'get_exhibitors', spreadsheetId: spreadsheetId || '', accessToken
+        });
+
+        // 「GASをデプロイ」を押すまでのGASはPOSTの一覧を知らないので、これまでの読み方に戻す
+        if (!data.success && String(data.error || '').startsWith('未対応のアクションです')) {
+            data = await getGasJson(env, { action: 'get_exhibitors', spreadsheetId });
+        }
 
         return new Response(JSON.stringify(data), {
             headers: { ...corsHeaders, 'Content-Type': 'application/json' }
@@ -846,8 +856,11 @@ async function resendConfirmation(env, body, corsHeaders) {
             });
         }
 
+        // 確認メールには電話番号・住所も載るので、GASに本人確認をさせる
+        const accessToken = await getGoogleUserAccessToken(env);
         const result = await postToGas(env, {
             action: 'resend_confirmation_email',
+            accessToken,
             spreadsheetId: spreadsheetId || '',
             rowIds,
             testEmail: testEmail || ''
@@ -2626,7 +2639,6 @@ const OAUTH_SCOPES = [
     'https://www.googleapis.com/auth/script.deployments'
 ].join(' ');
 
-const OAUTH_TOKEN_KEY = 'config/google-oauth.json';
 const OAUTH_STATE_PREFIX = 'oauth-state/';
 const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 
@@ -2728,10 +2740,10 @@ async function handleGoogleOAuthCallback(env, request) {
             `<h1>連携できませんでした</h1><p>${token.error_description || token.error || 'リフレッシュトークンが返りませんでした'}</p>`);
     }
 
-    await env.R2_BUCKET.put(OAUTH_TOKEN_KEY, JSON.stringify({
+    await saveGoogleToken(env, {
         refresh_token: token.refresh_token,
         connected_at: new Date().toISOString()
-    }), { httpMetadata: { contentType: 'application/json' } });
+    });
 
     return page('連携が完了しました',
         '<h1>✅ 連携が完了しました</h1><p>このタブを閉じて、管理画面に戻ってください。</p>'
@@ -2740,7 +2752,7 @@ async function handleGoogleOAuthCallback(env, request) {
 
 // 連携状態を返す（管理画面の表示用）
 async function getGoogleOAuthStatus(env, corsHeaders) {
-    const stored = env.R2_BUCKET ? await env.R2_BUCKET.get(OAUTH_TOKEN_KEY) : null;
+    const stored = await loadGoogleToken(env);
 
     // 「未設定」だけでは、名前の打ち間違いなのか反映されていないのか切り分けられない。
     // どの名前が見えていないかを返す（値そのものは返さない）
@@ -2749,29 +2761,20 @@ async function getGoogleOAuthStatus(env, corsHeaders) {
     if (!env.GOOGLE_OAUTH_CLIENT_SECRET) missing.push('GOOGLE_OAUTH_CLIENT_SECRET');
     const configured = missing.length === 0;
 
-    let connectedAt = null;
-    if (stored) {
-        try {
-            connectedAt = JSON.parse(await stored.text()).connected_at || null;
-        } catch (e) {
-            connectedAt = null;
-        }
-    }
-
     return new Response(JSON.stringify({
         success: true,
         configured,
         missing,
-        // R2が無いとリフレッシュトークンを保存できない
-        hasStorage: !!env.R2_BUCKET,
+        // D1が無いとリフレッシュトークンを保存できない
+        hasStorage: !!env.TICKETS_DB,
         connected: !!stored,
-        connectedAt
+        connectedAt: stored?.connected_at || null
     }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 }
 
 // 連携を解除する
 async function disconnectGoogleOAuth(env, corsHeaders) {
-    await env.R2_BUCKET.delete(OAUTH_TOKEN_KEY);
+    await deleteGoogleToken(env);
     return new Response(JSON.stringify({ success: true }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' }
     });
@@ -2783,12 +2786,12 @@ async function getGoogleUserAccessToken(env) {
         throw new Error('GOOGLE_OAUTH_CLIENT_ID / GOOGLE_OAUTH_CLIENT_SECRET が未設定です');
     }
 
-    const stored = await env.R2_BUCKET.get(OAUTH_TOKEN_KEY);
+    const stored = await loadGoogleToken(env);
     if (!stored) {
         throw new Error('Googleアカウントが未連携です。デプロイタブの「Googleアカウントを連携」から連携してください');
     }
 
-    const { refresh_token } = JSON.parse(await stored.text());
+    const { refresh_token } = stored;
 
     const response = await fetch('https://oauth2.googleapis.com/token', {
         method: 'POST',

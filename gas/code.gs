@@ -110,6 +110,29 @@ const WAITLIST_LABEL = 'キャンセル待ち';
 // メインエントリポイント
 // ========================================
 
+// 認証コードは4桁なので、回数を限らないと総当たりで他人の申込内容（電話番号・住所）まで届いてしまう。
+// 続けて間違えたメールアドレスは、しばらく受け付けない
+const AUTH_MAX_FAILURES = 10;
+const AUTH_LOCK_SEC = 3600;
+
+// 申込者の検索は大文字小文字と空白を区別しないので、数えるときも同じ扱いにそろえる
+function authFailureKey(email) {
+  return 'auth_fail_' + String(email).replace(/[\s\u3000]/g, '').toLowerCase();
+}
+
+function assertAuthNotLocked(email) {
+  const failures = Number(CacheService.getScriptCache().get(authFailureKey(email))) || 0;
+  if (failures >= AUTH_MAX_FAILURES) {
+    throw new Error('認証コードの間違いが続いたため、受付を一時止めています。1時間ほどおいてからお試しください');
+  }
+}
+
+function recordAuthFailure(email) {
+  const cache = CacheService.getScriptCache();
+  const key = authFailureKey(email);
+  cache.put(key, String((Number(cache.get(key)) || 0) + 1), AUTH_LOCK_SEC);
+}
+
 // リピーター検索 (doGet)
 function doGet(e) {
   try {
@@ -123,6 +146,7 @@ function doGet(e) {
       if (!email || !name) {
         throw new Error('Name and Email are required');
       }
+      assertAuthNotLocked(email);
       
       // まず該当者がいるかチェック
       const checkResult = searchRepeater(name, email);
@@ -157,6 +181,7 @@ function doGet(e) {
       if (!email || !name || !code) {
         throw new Error('Missing required parameters');
       }
+      assertAuthNotLocked(email);
       
       // キャッシュからコード取得
       const cache = CacheService.getScriptCache();
@@ -167,12 +192,15 @@ function doGet(e) {
         // 認証成功 -> データを返す
         const result = searchRepeater(name, email);
         cache.remove(cacheKey); // 使い終わったコードは削除
+        cache.remove(authFailureKey(email));
         
         return ContentService
           .createTextOutput(JSON.stringify({ success: true, ...result }))
           .setMimeType(ContentService.MimeType.JSON);
       } else {
         // 認証失敗
+        // コードを送っていない・期限切れのときは当てようがないので数えない
+        if (savedCode) recordAuthFailure(email);
         return ContentService
           .createTextOutput(JSON.stringify({ success: false, error: '認証コードが正しくないか、有効期限切れです' }))
           .setMimeType(ContentService.MimeType.JSON);
@@ -201,13 +229,11 @@ function doGet(e) {
         .setMimeType(ContentService.MimeType.JSON);
     }
 
-    // 出展者一覧取得（管理画面用）
+    // 出展者一覧取得（内容確認ページ用）。
+    // このURLは誰でも開けるので、公開してよい項目だけを返す。
+    // 氏名・メールアドレスの入った一覧は、本人確認のあるPOSTの get_exhibitors で返す
     if (action === 'get_exhibitors') {
-      const spreadsheetId = e.parameter.spreadsheetId || CONFIG.SPREADSHEET_ID;
-      const result = getExhibitorList(spreadsheetId);
-      // 画像生成を同時に投げてよいことを管理画面へ知らせる印。
-      // 画像生成をロックの中で動かしていた古いデプロイは返さないので、管理画面は1つずつ投げる
-      result.parallelImages = true;
+      const result = getPublicExhibitorList(e.parameter.spreadsheetId);
 
       return ContentService
         .createTextOutput(JSON.stringify(result))
@@ -560,6 +586,37 @@ function getExhibitorList(spreadsheetId) {
     console.error('getExhibitorList error:', error);
     return { success: false, error: error.message, exhibitors: [] };
   }
+}
+
+/**
+ * 管理画面用の出展者一覧。氏名・メールアドレスを含むので、所有アカウントのトークンを確かめてから返す。
+ */
+function getExhibitorListForAdmin(params) {
+  verifyAdminAccessToken(params.accessToken);
+
+  const result = getExhibitorList(params.spreadsheetId);
+  // 画像生成を同時に投げてよいことを管理画面へ知らせる印。
+  // 画像生成をロックの中で動かしていた古いデプロイは返さないので、管理画面は1つずつ投げる
+  result.parallelImages = true;
+  return result;
+}
+
+// 誰でも見られる一覧に載せてよい項目（内容確認ページに出すもの）。
+// 項目を足すときは、出展者本人以外に見えてよいものかを確かめること
+const PUBLIC_EXHIBITOR_FIELDS = [
+  'id', 'seatNumber', 'exhibitorName', 'menuName', 'advanceReservation', 'selfIntro',
+  'shortPR', 'photoUrl', 'snsLinks', 'specialtyGenres'
+];
+
+/** 公開してよい項目だけの出展者一覧。氏名・メールアドレス・申込日時などは入れない */
+function getPublicExhibitorList(spreadsheetId) {
+  const result = getExhibitorList(spreadsheetId);
+  result.exhibitors = result.exhibitors.map(exhibitor => {
+    const open = {};
+    PUBLIC_EXHIBITOR_FIELDS.forEach(field => { open[field] = exhibitor[field]; });
+    return open;
+  });
+  return result;
 }
 
 // ========================================
@@ -964,6 +1021,13 @@ function doPost(e) {
         .setMimeType(ContentService.MimeType.JSON);
     }
 
+    // 出展者一覧（管理画面用。氏名・メールアドレスを含む）
+    if (params.action === 'get_exhibitors') {
+      return ContentService
+        .createTextOutput(JSON.stringify(getExhibitorListForAdmin(params)))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
     // 座席配置に使う出展者データ（読むだけなので、申込の受付を待たせないようロックの外で返す）
     if (params.action === 'get_seating_applicants') {
       return ContentService
@@ -1016,7 +1080,9 @@ function doPost(e) {
     }
 
     // 申込時自動返信メールの再送アクション（管理画面用）
+    // 確認メールには電話番号・住所も載り、テスト送信では宛先を自由に選べるので、所有者だけに限る
     if (params.action === 'resend_confirmation_email') {
+      verifyAdminAccessToken(params.accessToken);
       const result = resendConfirmationEmails(params.spreadsheetId, params.rowIds, params.testEmail);
       return ContentService
         .createTextOutput(JSON.stringify(result))

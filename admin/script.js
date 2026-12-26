@@ -3041,7 +3041,7 @@ async function loadGoogleOAuthStatus() {
                 + '\n登録済みなのに出る場合は、変数を保存したあと「デプロイ」を押して新しいバージョンを反映させる必要があります。';
         } else if (!result.hasStorage) {
             statusEl.className = 'status error';
-            statusEl.textContent = '⚠️ R2バケット(R2_BUCKET)が見えていません。連携情報を保存できません。';
+            statusEl.textContent = '⚠️ データベース(TICKETS_DB)が見えていません。連携情報を保存できません。';
         } else if (result.connected) {
             statusEl.className = 'status success';
             const when = result.connectedAt ? new Date(result.connectedAt).toLocaleString('ja-JP') : '';
