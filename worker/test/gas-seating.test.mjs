@@ -16,7 +16,7 @@ import vm from 'node:vm';
 const SOURCE = fs.readFileSync(new URL('../../gas/code.gs', import.meta.url), 'utf8');
 
 const HEADERS = [
-    '座席番号', '申込日時', '氏名', 'メールアドレス', '電話番号', '出展カテゴリ', '出展名', '出展ブース',
+    '座席番号', '申込日時', '氏名', 'メールアドレス', '電話番号', '出展カテゴリ', '出展名', '出展メニュー', '出展ブース',
     'ボディーブース持ち込み物品', '参加人数追加オプション', 'コンセント', '椅子追加', '住所', '備考・質問', 'スタッフメモ', 'LINEユーザーID'
 ];
 
@@ -78,7 +78,7 @@ const write = (gas, entries) => post(gas, { action: 'write_seat_numbers', access
 test('出展者データ: 配置に使う項目だけを返し、氏名・連絡先・住所は渡さない', () => {
     const gas = loadGas(fakeSheet([
         HEADERS,
-        applicant('A-1', 'ひかり堂', { 'コンセント': 'あり', '椅子追加': 2, '参加人数追加オプション': 1, 'スタッフメモ': '入口近く', '備考・質問': '隣は月の店で' }),
+        applicant('A-1', 'ひかり堂', { 'コンセント': 'あり', '椅子追加': 2, '参加人数追加オプション': 1, 'スタッフメモ': '入口近く', '備考・質問': '隣は月の店で', '出展メニュー': '手相 10分' }),
         applicant('キャンセル', 'やめた店'),
     ]));
 
@@ -89,12 +89,39 @@ test('出展者データ: 配置に使う項目だけを返し、氏名・連絡
     assert.match(key, /^[0-9a-f]{20}$/);
     assert.deepEqual(rest, {
         seatNumber: 'A-1', exhibitorName: 'ひかり堂', category: '物販', boothName: '内側半テーブル（標準1名）',
-        power: true, extraChairs: 2, extraStaff: 1, equipment: '', staffNote: '入口近く', remarks: '隣は月の店で'
+        power: true, extraChairs: 2, extraStaff: 1, equipment: '', staffNote: '入口近く', remarks: '隣は月の店で',
+        menuName: '手相 10分', mentions: []
     });
     const text = JSON.stringify(applicants);
     for (const secret of ['本名', '@example.com', '09012345678', '東京都', 'U1234567890']) {
         assert.ok(!text.includes(secret), `${secret} が含まれている`);
     }
+});
+
+test('出展者データ: 備考に氏名で書かれた相手は、氏名を渡さずに、どの申込の方かだけを返す', () => {
+    const rows = [
+        applicant('', '月の店', { '氏名': '見本　花子' }),
+        applicant('', '星の店', { '氏名': '例山 太郎', '備考・質問': '席は見本花子さんの隣を希望します' }),
+        applicant('', '森の店', { '氏名': '林 一郎', 'スタッフメモ': '例山さんと離す。小林さんは別の催しの方' }),
+        applicant('', '海の店', { '氏名': '同姓 一子', '備考・質問': '同姓さん、同姓 二子さんの近くで' }),
+        applicant('', '空の店', { '氏名': '同姓 二子', '備考・質問': '見本花子さんの紹介で申し込みました' }),
+        applicant('キャンセル', 'やめた店', { '氏名': '欠席 三郎' }),
+        applicant('', '山の店', { '氏名': '記号(仮) 四郎', '備考・質問': '欠席三郎さんと同じテーブルで' }),
+    ];
+    const { applicants } = read(loadGas(fakeSheet([HEADERS, ...rows])));
+    const name = new Map(applicants.map(a => [a.key, a.exhibitorName]));
+    const got = Object.fromEntries(applicants.map(a => [a.exhibitorName, a.mentions.map(m => [name.get(m.key), m.field, m.at])]));
+    assert.deepEqual(got, {
+        '月の店': [],
+        '星の店': [['月の店', 'remarks', 2]],
+        '森の店': [['星の店', 'staffNote', 0]],
+        '海の店': [['空の店', 'remarks', 5]],
+        '空の店': [], // 席の話ではない
+        '山の店': [], // 相手がキャンセルしている
+    });
+    // 本人が書いた文章のほかに、氏名は出てこない
+    const outside = JSON.stringify(applicants.map(({ remarks, staffNote, ...rest }) => rest));
+    for (const secret of ['見本', '例山', '林', '同姓', '欠席', '記号']) assert.ok(!outside.includes(secret), secret);
 });
 
 test('認証: 所有者のトークンが無い・無効なら、読み取りも書き込みも断る', () => {

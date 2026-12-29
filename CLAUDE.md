@@ -23,7 +23,10 @@ Apps Script エディタへの貼り付けや clasp は使わない。
 - 配置の保存先は Worker の `/api/seats/`（`worker/src/seating.js`、D1）。管理画面とAIが同じ配置を編集する。
   R2の画像用バケットは公開URLが付いているので、配置や接続キーを置かない。
 - 申込データの読み取りと座席番号の書き込みは GAS の `get_seating_applicants` / `write_seat_numbers`。
-  氏名・メール・電話・住所は座席配置へ渡さない。
+  氏名・メール・電話・住所は座席配置へ渡さない。備考に氏名で書かれた相手（「○○さんの隣を希望」）は、
+  GASの中で氏名と照らし合わせ、申込のキーと文中の位置だけを `mentions` で渡す。
+- 隣・近く・離すなどの希望、メニューの系統（手相・タロットなど。人が直した分だけ）は、配置データの中に保存する。
+  画面の「希望・メニュー」とAIの `list_seating_needs` / `set_wishes` / `set_menu_genres` / `arrange_by_wishes` は同じものを扱う。
 - 両方のリポジトリにまたがる変更は、`smart-booth-allocator` を先に `main` へ入れる。
 - AIの接続キーでできるのは配置の読み書きと復元まで。シートへの書き込みとキーの発行は管理者だけ。
 
