@@ -639,26 +639,71 @@ function readSeatingSheet(spreadsheetId) {
  *
  * 氏名・連絡先・住所・LINEのIDは返さない。座席配置のデータは、設営スタッフへの共有やAIへの指示にも
  * 使われるため、もともと持たせないでおく。キャンセルした方（A列に「キャンセル」）は含めない。
+ *
+ * mentions は、備考・スタッフメモに氏名で書かれている、ほかの出展者（「山田花子さんの隣を希望」など）。
+ * 氏名との照らし合わせはここで済ませ、「どの文章の何文字目に、どの申込の方が出てくるか」だけを渡す。
  */
 function getSeatingApplicants(params) {
   verifyAdminAccessToken(params.accessToken);
-  const { rows } = readSeatingSheet(params.spreadsheetId);
+  const rows = readSeatingSheet(params.spreadsheetId).rows.filter(r => !r.cancelled);
+  const findMentions = seatingMentionFinder(rows);
 
   return {
     success: true,
-    applicants: rows.filter(r => !r.cancelled).map(r => ({
+    applicants: rows.map(r => ({
       key: r.key,
       seatNumber: r.get(SEAT_NUMBER_HEADER),
       exhibitorName: r.get('出展名'),
       category: r.get('出展カテゴリ'),
       boothName: r.get('出展ブース'),
+      menuName: r.get('出展メニュー'),
       power: r.get('コンセント') === 'あり',
       extraChairs: parseInt(r.get('椅子追加'), 10) || 0,
       extraStaff: parseInt(r.get('参加人数追加オプション'), 10) || 0,
       equipment: r.get('ボディーブース持ち込み物品'),
       staffNote: r.get('スタッフメモ'),
-      remarks: r.get('備考・質問')
+      remarks: r.get('備考・質問'),
+      mentions: findMentions(r)
     }))
+  };
+}
+
+/** 席の相談が書かれていそうな文章か */
+const SEATING_REQUEST_PATTERN = /席|隣|となり|近く|近い|そば|離|同じ|一緒|シェア|並び|並んで/;
+
+/**
+ * 備考・スタッフメモに氏名で出てくる、ほかの出展者を探す関数を作る。
+ * 氏名そのもの（姓と名の間の空白は問わない）か、同じ姓の方がほかにいない「姓＋さん」を探す。
+ */
+function seatingMentionFinder(rows) {
+  const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const people = rows.map(r => {
+    const parts = r.get('氏名').split(/\s+/).filter(Boolean);
+    return { key: r.key, full: parts.join(''), family: parts.length > 1 ? parts[0] : '' };
+  });
+
+  const targets = people.map(p => {
+    const patterns = [];
+    if (p.full.length >= 3) patterns.push(Array.from(p.full).map(escape).join('\\s*'));
+    // 「林さん」が「小林さん」に当たらないよう、前が漢字のときは数えない
+    if (p.family && people.filter(q => q.full.startsWith(p.family)).length === 1) {
+      patterns.push(`(?<![一-龠々])${escape(p.family)}\\s*(?:さん|さま|様|氏)`);
+    }
+    return { key: p.key, pattern: patterns.length ? new RegExp(patterns.join('|')) : null };
+  });
+
+  return row => {
+    const found = [];
+    [['remarks', '備考・質問'], ['staffNote', 'スタッフメモ']].forEach(([field, header]) => {
+      const text = row.get(header);
+      if (!SEATING_REQUEST_PATTERN.test(text)) return;
+      targets.forEach(t => {
+        if (!t.pattern || t.key === row.key) return;
+        const at = text.search(t.pattern);
+        if (at >= 0) found.push({ key: t.key, field, at });
+      });
+    });
+    return found;
   };
 }
 
