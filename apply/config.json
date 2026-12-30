@@ -33,7 +33,7 @@
         "maxChairs": 0,
         "allowPower": true
       },
-      "soldOut": false,
+      "soldOut": true,
       "capacity": 84
     },
     {
