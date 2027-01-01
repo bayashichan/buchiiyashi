@@ -1,0 +1,214 @@
+/* =====================================================================
+   ぶち癒しフェスタ 公開ページ共通の見た目
+   （ゲストLP /lp/ から使いはじめ、トップなどの公開ページでも同じものを使う）
+
+   決まりごと
+   - 色は申込フォーム（/apply/）と同じオレンジ系。装飾や動きは足さない。
+   - 文字は端末に入っているゴシックをそのまま使う（フォントを読み込まない）。
+   - スマホの幅を基準に1列で組む。広い画面では中央に寄せるだけ。
+   ===================================================================== */
+
+:root {
+  --primary: #f97316;
+  --primary-dark: #ea580c;
+  --bg: #fff7ed;
+  --card: #ffffff;
+  --line: #f0dcc6;
+  --text: #1f2937;
+  --muted: #6b7280;
+  --line-green: #06c755;
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic', Meiryo, sans-serif;
+  font-size: 16px;
+  line-height: 1.8;
+  -webkit-font-smoothing: antialiased;
+}
+
+img { max-width: 100%; height: auto; display: block; }
+
+a { color: var(--primary-dark); }
+
+h1, h2, h3, p, dl, dd, figure, blockquote { margin: 0; }
+
+.wrap {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+/* ---------- 一番上：ロゴと、開催の一行 ---------- */
+.top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0 12px;
+}
+.top-logo { width: 74px; flex: none; }
+.top-line {
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text);
+  font-weight: 600;
+}
+.top-line small {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* ---------- ゲスト ----------
+   .guest-main の中が主役（大きく出す）。.guest-others の中は小さな一覧になる。
+   同じHTMLを入れる場所で見え方が決まる（/lp/ は ?g= で主役を入れ替える）。 */
+.section-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--primary-dark);
+  letter-spacing: 0.08em;
+  line-height: 1.8;
+  margin-bottom: 6px;
+}
+
+.guest-name small { font-size: 0.6em; font-weight: 400; margin-left: 2px; }
+
+.guest-main .guest-photo {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  object-position: center top;
+  border-radius: 12px;
+  background: #e7e5e4;
+}
+.guest-main .guest-photo.is-wide { aspect-ratio: 16 / 10; }
+.guest-main .guest-name { font-size: 28px; line-height: 1.4; margin-top: 12px; }
+.guest-main .guest-title { font-size: 13.5px; color: var(--muted); line-height: 1.6; }
+.guest-main .guest-bio { font-size: 15px; line-height: 1.75; margin-top: 10px; }
+.guest-main .guest-bio p + p { margin-top: 8px; }
+.guest-main .guest-short { display: none; }
+
+.guest-others .guest {
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  column-gap: 14px;
+  align-content: center;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.guest-others .guest:last-child { border-bottom: 1px solid var(--line); }
+.guest-others .guest-photo {
+  grid-row: 1 / span 3;
+  align-self: center;
+  width: 76px;
+  height: 76px;
+  object-fit: cover;
+  object-position: center top;
+  border-radius: 10px;
+  background: #e7e5e4;
+}
+.guest-others .guest-name { font-size: 18px; line-height: 1.4; }
+.guest-others .guest-title { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+.guest-others .guest-short { font-size: 13.5px; line-height: 1.6; margin-top: 2px; }
+.guest-others .guest-bio { display: none; }
+
+/* ---------- 来場者の声（アンケートの原文） ---------- */
+.voice {
+  margin-top: 16px;
+  padding: 12px 14px;
+  background: var(--card);
+  border-left: 3px solid var(--primary);
+  border-radius: 0 8px 8px 0;
+  font-size: 14.5px;
+}
+.voice cite {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  font-style: normal;
+  color: var(--muted);
+}
+
+/* ---------- 開催概要 ---------- */
+.block { margin-top: 30px; }
+
+.block-title {
+  font-size: 19px;
+  line-height: 1.5;
+  margin-bottom: 12px;
+}
+
+.facts {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 2px 16px;
+}
+.facts > div { padding: 10px 0; border-top: 1px solid var(--line); }
+.facts > div:first-child { border-top: none; }
+.facts dt { font-size: 12px; font-weight: 700; color: var(--primary-dark); line-height: 1.5; }
+.facts dd { font-size: 15.5px; line-height: 1.65; }
+.facts dd strong { font-size: 17px; }
+.facts dd small { display: block; font-size: 13px; color: var(--muted); }
+
+/* ---------- 診断への案内 ---------- */
+.cta {
+  background: var(--card);
+  border: 2px solid var(--primary);
+  border-radius: 14px;
+  padding: 20px 18px 18px;
+  text-align: center;
+}
+.cta-title { font-size: 20px; line-height: 1.5; }
+.cta-text { font-size: 14.5px; text-align: left; margin-top: 10px; }
+
+.btn {
+  display: block;
+  width: 100%;
+  margin-top: 16px;
+  padding: 16px 12px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  border-radius: 999px;
+}
+.btn:active { background: var(--primary-dark); }
+.btn small { display: block; font-size: 12.5px; font-weight: 400; opacity: 0.95; }
+
+.sub-link {
+  display: block;
+  margin-top: 16px;
+  font-size: 14px;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* ---------- 写真 ---------- */
+.photo img { width: 100%; border-radius: 12px; }
+.photo figcaption { font-size: 13.5px; color: var(--muted); margin-top: 8px; }
+
+/* ---------- 一番下 ---------- */
+.foot {
+  margin-top: 44px;
+  padding: 20px 0 36px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* ---------- 開催情報の切り替え（assets/event.js が <html> に付けるクラス） ---------- */
+.ev-fallback, .ev-past { display: none; }
+.event-failed .ev-live, .event-past .ev-live { display: none; }
+.event-failed .ev-fallback { display: block; }
+.event-past .ev-past { display: block; }
