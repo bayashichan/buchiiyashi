@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>四神診断 | ぶち癒しフェスタin東京</title>
+  <meta name="description" content="7つの質問でわかる、あなたを守る四神。東の青龍、南の朱雀、西の白虎、北の玄武。あなたを守るのは、そのどれか。">
+  <meta property="og:title" content="7つの質問でわかる、あなたを守る四神">
+  <meta property="og:description" content="東の青龍、南の朱雀、西の白虎、北の玄武。あなたを守るのは、そのどれか。">
+  <meta property="og:type" content="website">
+  <meta name="theme-color" content="#0f1318">
+  <!-- 下書きのあいだは検索に出さない。公開するときにこの1行を消す。 -->
+  <meta name="robots" content="noindex">
+
+  <!-- ===================================================================
+       Meta Pixel（計測用）
+       ぶち癒しフェスタ共通ピクセル。ほかのページと同じID。
+       このページの独自イベントは trackCustom で送る。一覧は shijin/README.md「計測」。
+       =================================================================== -->
+  <script>
+    !function(f,b,e,v,n,t,s)
+    {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+    n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+    if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+    n.queue=[];t=b.createElement(e);t.async=!0;
+    t.src=v;s=b.getElementsByTagName(e)[0];
+    s.parentNode.insertBefore(t,s)}(window, document,'script',
+    'https://connect.facebook.net/en_US/fbevents.js');
+    fbq('init', '1143852114505095');
+    fbq('track', 'PageView');
+  </script>
+  <noscript><img height="1" width="1" style="display:none"
+    src="https://www.facebook.com/tr?id=1143852114505095&ev=PageView&noscript=1"
+    /></noscript>
+
+  <!-- 開催回・日時・会場は管理画面の設定から出す（このページには直接書かない）。 -->
+  <script src="/assets/event.js"></script>
+
+  <style>
+    /* 明朝を持たない端末（多くのAndroid）向けの予備フォント。
+       このページに出る文字だけに絞った Noto Serif JP。
+       ヒラギノ／游明朝がある端末では読み込まれない。
+       文章を書き換えたときは shijin/README.md「フォント」の手順で作り直す。 */
+    @font-face {
+      font-family: 'Noto Serif JP';
+      font-style: normal;
+      font-weight: 100 400;
+      font-display: swap;
+      src: url('fonts/NotoSerifJP-300.woff2') format('woff2');
+    }
+    @font-face {
+      font-family: 'Noto Serif JP';
+      font-style: normal;
+      font-weight: 500 900;
+      font-display: swap;
+      src: url('fonts/NotoSerifJP-600.woff2') format('woff2');
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    :root {
+      --ink: #0f1318;
+      --text: #ece6da;
+      --sub: #b9b1a3;
+      --dim: #8a8478;
+      --gold: #d9a441;
+      --gold-light: #f2cf7a;
+      /* 四神の色。青・赤・白・黒は五行の配当どおり。中央の黄は金色で表す。 */
+      --seiryu: #3ba5a0;
+      --suzaku: #e0512f;
+      --byakko: #f1ece2;
+      --genbu: #9aa0b4;
+    }
+
+    body {
+      font-family: 'Hiragino Mincho ProN', 'Hiragino Mincho Pro',
+                   'Yu Mincho', YuMincho, 'Noto Serif JP', serif;
+      -webkit-font-smoothing: antialiased;
+      background: var(--ink);
+      min-height: 100vh;
+      color: var(--text);
+      overflow-x: hidden;
+    }
+
+    /* 日本語を文節単位で折り返す。未対応のブラウザでは通常の折り返しに戻るだけ。 */
+    .hero-sub, .q-text, .result-catch, .result-desc,
+    .gift-lead, .gift-note, .gift-sub, .hero-badge, .small-note {
+      word-break: auto-phrase;
+    }
+
+    .screen {
+      display: none;
+      min-height: 100vh;
+      padding: 40px 24px 56px;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .screen.active { display: flex; }
+
+    .hero-label {
+      font-size: 12px;
+      letter-spacing: 0.3em;
+      color: var(--gold);
+      margin-bottom: 16px;
+    }
+
+    .hero-title {
+      font-size: 23px;
+      font-weight: 300;
+      line-height: 1.65;
+      text-align: center;
+      letter-spacing: 0.04em;
+    }
+
+    .rule {
+      width: 56px;
+      height: 1px;
+      background: var(--gold);
+      opacity: 0.7;
+      margin: 18px auto 20px;
+    }
+
+    .hero-sub {
+      font-size: 13.5px;
+      color: var(--sub);
+      text-align: center;
+      line-height: 1.9;
+      max-width: 320px;
+      margin-bottom: 22px;
+    }
+
+    /* ---------------------------------------------------------------
+       方位の図。北を上にして、四方に四神、中央に黄龍を置く。
+       「四方のどれかが診断結果、中央が特典」という組み立てを見せるための図で、
+       結果の画面では、当てはまる一体だけを明るくする。
+       --------------------------------------------------------------- */
+    .compass {
+      display: grid;
+      grid-template-columns: repeat(3, 68px);
+      grid-template-rows: repeat(3, 68px);
+      gap: 4px;
+      margin-bottom: 26px;
+    }
+    .c-cell {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      border: 1.5px solid currentColor;
+      background: rgba(255,255,255,0.03);
+      transition: opacity .3s;
+    }
+    .c-dir { font-size: 10px; letter-spacing: 0.1em; opacity: 0.85; }
+    .c-name { font-size: 15px; letter-spacing: 0.06em; color: var(--text); margin-top: 2px; }
+    .c-n { grid-column: 2; grid-row: 1; color: var(--genbu); }
+    .c-w { grid-column: 1; grid-row: 2; color: var(--byakko); }
+    .c-c { grid-column: 2; grid-row: 2; color: var(--gold); border-style: dashed; }
+    .c-e { grid-column: 3; grid-row: 2; color: var(--seiryu); }
+    .c-s { grid-column: 2; grid-row: 3; color: var(--suzaku); }
+
+    .compass[data-hl] .c-cell { opacity: 0.3; }
+    .compass[data-hl] .c-c { opacity: 0.75; }
+    .compass[data-hl="seiryu"] [data-t="seiryu"],
+    .compass[data-hl="suzaku"] [data-t="suzaku"],
+    .compass[data-hl="byakko"] [data-t="byakko"],
+    .compass[data-hl="genbu"]  [data-t="genbu"] {
+      opacity: 1;
+      border-width: 2.5px;
+      background: rgba(255,255,255,0.08);
+    }
+
+    .btn-gold {
+      display: block;
+      width: 100%;
+      max-width: 320px;
+      padding: 18px;
+      background: var(--gold-light);
+      color: #1d1608;
+      font-family: inherit;
+      font-size: 16px;
+      font-weight: bold;
+      border: none;
+      border-radius: 50px;
+      cursor: pointer;
+      text-align: center;
+      letter-spacing: 0.06em;
+    }
+    .btn-gold:active { background: var(--gold); }
+
+    .start-note {
+      font-size: 12px;
+      color: var(--dim);
+      margin-top: 10px;
+      letter-spacing: 0.05em;
+    }
+
+    .btn-text {
+      margin-top: 14px;
+      background: none;
+      border: none;
+      color: var(--gold-light);
+      font-family: inherit;
+      font-size: 13px;
+      text-decoration: underline;
+      text-underline-offset: 4px;
+      cursor: pointer;
+      padding: 8px 12px;
+    }
+    .btn-text[hidden] { display: none; }
+
+    .hero-badge {
+      font-size: 12px;
+      color: var(--gold-light);
+      border: 1px solid rgba(242,207,122,.5);
+      padding: 8px 14px;
+      border-radius: 4px;
+      line-height: 1.75;
+      margin-top: 24px;
+      max-width: 320px;
+      text-align: center;
+    }
+
+    .small-note {
+      max-width: 330px;
+      margin-top: 30px;
+      font-size: 10.5px;
+      line-height: 1.9;
+      color: var(--dim);
+      text-align: left;
+    }
+
+    .progress-wrap {
+      width: 100%;
+      max-width: 340px;
+      margin-bottom: 40px;
+    }
+    .progress-label {
+      font-size: 11px;
+      letter-spacing: 0.2em;
+      color: var(--gold);
+      text-align: center;
+      margin-bottom: 10px;
+    }
+    .progress-track {
+      height: 2px;
+      background: rgba(255,255,255,0.12);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--gold);
+      border-radius: 2px;
+      transition: width .3s ease;
+    }
+
+    .q-text {
+      font-size: 18px;
+      font-weight: 300;
+      text-align: center;
+      line-height: 1.75;
+      letter-spacing: 0.03em;
+      max-width: 300px;
+      margin-bottom: 32px;
+      white-space: pre-line;
+    }
+
+    .choices {
+      width: 100%;
+      max-width: 340px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .choice {
+      width: 100%;
+      padding: 16px 18px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(217,164,65,0.3);
+      border-radius: 12px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 15px;
+      line-height: 1.55;
+      text-align: left;
+      cursor: pointer;
+    }
+    .choice:active {
+      background: rgba(217,164,65,0.16);
+      border-color: var(--gold);
+    }
+    .choice-lbl {
+      color: var(--gold);
+      font-weight: bold;
+      font-size: 12px;
+      margin-right: 8px;
+    }
+
+    .btn-back {
+      margin-top: 26px;
+      background: none;
+      border: none;
+      color: var(--dim);
+      font-family: inherit;
+      font-size: 12px;
+      letter-spacing: 0.1em;
+      cursor: pointer;
+      padding: 8px 16px;
+    }
+    .btn-back[hidden] { display: none; }
+
+    .result-eyebrow {
+      font-size: 12px;
+      letter-spacing: 0.28em;
+      color: var(--gold);
+      margin-bottom: 18px;
+    }
+
+    /* 四神の画像。SHIJIN[].img にファイル名を書いたときだけ出る。 */
+    .result-figure {
+      margin: 0 0 20px;
+      width: min(260px, 72vw);
+      padding: 10px;
+      border: 1px solid rgba(217,164,65,0.35);
+      border-radius: 3px;
+      background: rgba(0,0,0,0.25);
+    }
+    .result-figure[hidden] { display: none; }
+    .result-figure img {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-height: 380px;
+      object-fit: contain;
+      border-radius: 2px;
+    }
+
+    .result-name {
+      font-size: 34px;
+      font-weight: 300;
+      letter-spacing: 0.14em;
+      margin-bottom: 6px;
+      text-align: center;
+    }
+    .result-name[data-t="seiryu"] { color: var(--seiryu); }
+    .result-name[data-t="suzaku"] { color: var(--suzaku); }
+    .result-name[data-t="byakko"] { color: var(--byakko); }
+    .result-name[data-t="genbu"]  { color: var(--genbu); }
+
+    .result-yomi {
+      font-size: 11px;
+      color: var(--dim);
+      letter-spacing: 0.18em;
+      margin-bottom: 16px;
+    }
+
+    .result-catch {
+      font-size: 15px;
+      color: var(--gold-light);
+      letter-spacing: 0.05em;
+      margin-bottom: 10px;
+      text-align: center;
+      max-width: 320px;
+      line-height: 1.7;
+    }
+
+    .result-meta {
+      font-size: 12px;
+      color: var(--dim);
+      letter-spacing: 0.1em;
+      margin-bottom: 26px;
+      text-align: center;
+    }
+
+    .result-desc {
+      font-size: 14.5px;
+      color: #ddd6c8;
+      line-height: 2.0;
+      text-align: left;
+      max-width: 320px;
+      white-space: pre-line;
+      margin-bottom: 30px;
+    }
+
+    .result-rule { margin: 0 auto 30px; }
+
+    /* 特典パネル。LINEで受け取れるものを1枚にまとめている。 */
+    .gift {
+      width: 100%;
+      max-width: 320px;
+      background: rgba(217,164,65,.07);
+      border: 1px solid rgba(217,164,65,.45);
+      border-radius: 16px;
+      padding: 18px 18px 16px;
+      margin-bottom: 18px;
+      text-align: center;
+    }
+    .gift-lead {
+      font-size: 13.5px;
+      line-height: 1.85;
+      color: #ddd6c8;
+      margin-bottom: 16px;
+    }
+    .gift-lead strong { color: var(--gold-light); font-weight: 600; }
+    .gift-badge {
+      display: inline-block;
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      color: #1d1608;
+      background: var(--gold-light);
+      border-radius: 999px;
+      padding: 3px 14px;
+      margin-bottom: 10px;
+    }
+    .gift-title {
+      font-size: 15px;
+      line-height: 1.7;
+      color: var(--gold-light);
+      font-weight: 600;
+    }
+    .gift-note {
+      font-size: 12px;
+      line-height: 1.9;
+      color: var(--sub);
+      margin-top: 8px;
+    }
+    .gift-note strong { color: var(--text); font-weight: 600; }
+    .gift-coupon {
+      font-size: 12.5px;
+      color: var(--gold-light);
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(217,164,65,.25);
+    }
+    .gift-sub {
+      text-align: left;
+      font-size: 13px;
+      line-height: 1.7;
+      color: var(--text);
+      margin-top: 14px;
+      padding-top: 13px;
+      border-top: 1px solid rgba(255,255,255,.09);
+    }
+    .gift-sub strong { color: var(--gold-light); }
+    .gift-sub small { font-size: 11px; color: var(--dim); }
+
+    .line-steps {
+      width: 100%;
+      max-width: 320px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(217,164,65,.3);
+      border-radius: 16px;
+      padding: 22px 20px;
+      margin-bottom: 20px;
+      text-align: center;
+    }
+    .line-step {
+      font-size: 13px;
+      color: var(--sub);
+      line-height: 1.8;
+    }
+    .line-step-number {
+      font-size: 44px;
+      font-weight: 300;
+      line-height: 1.2;
+      color: #fff;
+      margin: 8px 0 4px;
+      font-family: Georgia, 'Times New Roman', serif;
+    }
+    .line-step-divider {
+      width: 40px;
+      height: 1px;
+      background: rgba(217,164,65,.3);
+      margin: 14px auto;
+    }
+
+    .btn-line {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      max-width: 320px;
+      padding: 18px;
+      background: #06C755;
+      color: #fff;
+      font-size: 16px;
+      font-weight: bold;
+      border-radius: 50px;
+      text-decoration: none;
+      margin-bottom: 40px;
+    }
+    .btn-line:active { background: #05a648; }
+
+    .event-section {
+      width: 100%;
+      max-width: 340px;
+      border-top: 1px solid rgba(255,255,255,.1);
+      padding-top: 36px;
+      text-align: center;
+    }
+    .event-name {
+      font-size: 17px;
+      font-weight: 300;
+      line-height: 1.6;
+      letter-spacing: 0.04em;
+      margin-bottom: 16px;
+    }
+    .event-detail {
+      font-size: 13.5px;
+      color: var(--sub);
+      line-height: 2.0;
+    }
+    .event-badge {
+      display: inline-block;
+      margin-top: 14px;
+      padding: 5px 20px;
+      border: 1px solid var(--gold);
+      border-radius: 20px;
+      color: var(--gold);
+      font-size: 12px;
+      letter-spacing: 0.12em;
+    }
+
+    /* 開催情報の切り替え（assets/event.js が <html> に付けるクラスで決まる）。 */
+    .ev-fallback, .ev-past { display: none; }
+    .event-failed .ev-live, .event-past .ev-live { display: none; }
+    .event-failed .ev-fallback { display: block; }
+    .event-past .ev-past { display: block; }
+  </style>
+</head>
+<body>
+
+<!-- ============================ 入口 ============================ -->
+<div class="screen active" id="scr-hero">
+  <div class="hero-label">四神診断</div>
+  <h1 class="hero-title">7つの質問でわかる、<br>あなたを守る四神</h1>
+  <div class="rule"></div>
+  <p class="hero-sub">
+    四神は、東西南北を守る四体の霊獣です。<br>
+    東に青龍、南に朱雀、西に白虎、北に玄武。<br>
+    あなたを守るのは、そのどれか。
+  </p>
+
+  <div class="compass" id="compass" role="img"
+       aria-label="北に玄武、東に青龍、南に朱雀、西に白虎、中央に黄龍">
+    <div class="c-cell c-n" data-t="genbu"><span class="c-dir">北</span><span class="c-name">玄武</span></div>
+    <div class="c-cell c-w" data-t="byakko"><span class="c-dir">西</span><span class="c-name">白虎</span></div>
+    <div class="c-cell c-c"><span class="c-dir">中央</span><span class="c-name">黄龍</span></div>
+    <div class="c-cell c-e" data-t="seiryu"><span class="c-dir">東</span><span class="c-name">青龍</span></div>
+    <div class="c-cell c-s" data-t="suzaku"><span class="c-dir">南</span><span class="c-name">朱雀</span></div>
+  </div>
+
+  <button class="btn-gold" onclick="startDiagnosis()">診断をはじめる</button>
+  <p class="start-note">7問・1分ほどで終わります</p>
+  <button class="btn-text" id="btn-resume" onclick="showSaved()" hidden>前回の結果をもう一度見る</button>
+
+  <!-- 【仮】特典の文言。画像をどなたが用意するか決まったら直す（README「まだ決まっていないこと」）。 -->
+  <div class="hero-badge">
+    診断のあと、かんめいさんが黄龍のエネルギーを込めた画像をLINEでお渡しします
+  </div>
+
+  <p class="small-note">
+    ※四神の中央には、黄龍を置く考え方と、麒麟を置く考え方があります。本診断は黄龍で構成しています。
+  </p>
+</div>
+
+<!-- ========================= 設問（1問1画面） ========================= -->
+<div class="screen" id="scr-question">
+  <div class="progress-wrap">
+    <div class="progress-label" id="prog-label">Q1 / 7</div>
+    <div class="progress-track">
+      <div class="progress-fill" id="prog-fill" style="width:14%"></div>
+    </div>
+  </div>
+  <p class="q-text" id="q-text"></p>
+  <div class="choices" id="choices"></div>
+  <button class="btn-back" id="btn-back" onclick="goBack()" hidden>← ひとつ前にもどる</button>
+</div>
+
+<!-- ===================== 簡易結果（その場で表示） ===================== -->
+<div class="screen" id="scr-result">
+  <div class="result-eyebrow">あなたを守る四神</div>
+  <figure class="result-figure" id="r-figure" hidden>
+    <img id="r-img" alt="">
+  </figure>
+  <div id="r-compass"></div>
+  <div class="result-name" id="r-name"></div>
+  <div class="result-yomi" id="r-yomi"></div>
+  <div class="result-catch" id="r-catch"></div>
+  <div class="result-meta" id="r-meta"></div>
+  <div class="result-desc" id="r-desc"></div>
+  <div class="rule result-rule"></div>
+
+  <!-- 【仮】特典の文言。hero-badge と同じく、画像の担当が決まったら直す。 -->
+  <div class="gift">
+    <p class="gift-lead">
+      LINE登録すると、<strong>詳しい診断結果</strong>と<br>
+      <strong>かんめいさんがエネルギーを込めた画像</strong>が<br>もらえます
+    </p>
+
+    <span class="gift-badge">プレゼント</span>
+    <p class="gift-title">かんめいさんが<br>エネルギーを込めた画像</p>
+    <p class="gift-note">込めたのは<strong>黄龍</strong>のエネルギー。<br>四神の中央にいる一体です。</p>
+    <p class="gift-coupon">＋ 当日、会場で使えるクーポンにもなります</p>
+
+    <div class="gift-sub">
+      <strong><span id="benefit-name"></span>の詳しい診断結果</strong><br>
+      <small>強み ／ 伸ばし方 ／ <span data-event="monthDay"></span>当日の楽しみ方</small>
+    </div>
+  </div>
+
+  <div class="line-steps">
+    <p class="line-step">① 下のボタンでLINE公式アカウントを友だち追加</p>
+    <div class="line-step-divider"></div>
+    <p class="line-step">② 友だち追加のあと、トーク画面に<br>あなたの番号を送ってください</p>
+    <div class="line-step-number" id="inst-number"></div>
+    <p class="line-step">この数字だけでOKです</p>
+  </div>
+
+  <a class="btn-line" id="btn-line" href="https://lin.ee/zbT55QS" target="_blank" rel="noopener"
+     onclick="trackLine()">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="white" aria-hidden="true">
+      <path d="M19.365 9.863c.349 0 .63.285.63.631 0 .345-.281.63-.63.63H17.61v1.125h1.755c.349 0 .63.283.63.63 0 .344-.281.629-.63.629h-2.386c-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.627-.63h2.386c.349 0 .63.285.63.63 0 .349-.281.63-.63.63H17.61v1.125h1.755zm-3.855 3.016c0 .27-.174.51-.432.596-.064.021-.133.031-.199.031-.211 0-.391-.09-.51-.25l-2.443-3.317v2.94c0 .344-.279.629-.631.629-.346 0-.626-.285-.626-.629V8.108c0-.27.173-.51.43-.595.06-.023.136-.033.194-.033.195 0 .375.104.495.254l2.462 3.33V8.108c0-.345.282-.63.63-.63.345 0 .63.285.63.63v4.771zm-5.741 0c0 .344-.282.629-.631.629-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.627-.63.349 0 .631.285.631.63v4.771zm-2.466.629H4.917c-.345 0-.63-.285-.63-.629V8.108c0-.345.285-.63.63-.63.348 0 .63.285.63.63v4.141h1.756c.348 0 .629.283.629.63 0 .344-.281.629-.629.629M24 10.314C24 4.943 18.615.572 12 .572S0 4.943 0 10.314c0 4.811 4.27 8.842 10.035 9.608.391.082.923.258 1.058.59.12.301.079.766.038 1.08l-.164 1.02c-.045.301-.24 1.186 1.049.645 1.291-.539 6.916-4.078 9.436-6.975C23.176 14.393 24 12.458 24 10.314"/>
+    </svg>
+    友だち登録して受け取る
+  </a>
+
+  <div class="event-section">
+    <div class="event-name"><span data-event="round"></span> ぶち癒しフェスタ<br>in東京</div>
+    <div class="ev-live">
+      <div class="event-detail">
+        <span data-event="date"></span> <span data-event="time"></span><br>
+        <span data-event="place"></span><br>
+        浅草
+      </div>
+      <div class="event-badge">入場無料</div>
+    </div>
+    <div class="event-detail ev-fallback">日時と会場は、公式LINEでお知らせしています。</div>
+    <div class="event-detail ev-past">この回は終了しました。<br>次回の日程は、公式LINEでお知らせします。</div>
+  </div>
+
+  <p class="small-note">
+    ※四神の中央には、黄龍を置く考え方と、麒麟を置く考え方があります。本診断は黄龍で構成しています。
+  </p>
+</div>
+
+<script>
+/* =====================================================================
+   四神診断
+   - 設問7問。選択肢ごとに、どの四神へ1点入るかを決めてある。
+   - Q7のみ2点。満点8点。
+   - 同点時の優先順位は TIE_BREAK で固定（変更は企画側の判断）。
+   - 設問は7問が上限。スマホで8問以上にすると完走率が落ちるため増やさない。
+   ===================================================================== */
+
+/* 同点時の優先順位。【仮】方位の順（東→南→西→北）に置いてある。 */
+var TIE_BREAK = ['seiryu', 'suzaku', 'byakko', 'genbu'];
+
+/* 選択肢は [四神, 文言]。並び順は設問ごとに変えてある
+   （いつも同じ位置が同じ四神にならないようにするため）。 */
+var QUESTIONS = [
+  {
+    text: "好きな季節は？",
+    choices: [["seiryu", "春"], ["suzaku", "夏"], ["byakko", "秋"], ["genbu", "冬"]]
+  },
+  {
+    text: "新しいことが\n目の前に来たら？",
+    choices: [["genbu", "少し様子を見る"], ["seiryu", "まずやってみる"], ["suzaku", "誰かを誘ってみる"], ["byakko", "うまくいくか見きわめる"]]
+  },
+  {
+    text: "人からよく\n言われるのは？",
+    choices: [["byakko", "はっきりしている"], ["genbu", "落ち着いている"], ["seiryu", "フットワークが軽い"], ["suzaku", "一緒にいると元気が出る"]]
+  },
+  {
+    text: "休みの日、\nいちばん満たされるのは？",
+    choices: [["suzaku", "人と会ってにぎやかに過ごす"], ["byakko", "たまっていた用事を片づける"], ["genbu", "家でゆっくり過ごす"], ["seiryu", "行ったことのない場所へ出かける"]]
+  },
+  {
+    text: "苦手なのは？",
+    choices: [["seiryu", "同じことの繰り返し"], ["genbu", "急な予定変更"], ["byakko", "あいまいなまま進むこと"], ["suzaku", "話しても反応がないこと"]]
+  },
+  {
+    text: "うまくいかない時、\nどうする？",
+    choices: [["suzaku", "誰かに話す"], ["seiryu", "やり方を変えてもう一度やる"], ["byakko", "原因をはっきりさせる"], ["genbu", "少し時間を置く"]]
+  },
+  {
+    /* この問のみ2点。いま欲しいものを結果に強く反映させるための重み付け。 */
+    text: "これから欲しいのは？",
+    weight: 2,
+    choices: [["genbu", "動じない落ち着き"], ["byakko", "迷わず決める強さ"], ["suzaku", "気持ちを伝える力"], ["seiryu", "踏み出す勢い"]]
+  }
+];
+
+/* 事実の部分（方位・季節・色・五行・姿・言葉の由来）は、README「四神の事実根拠」の
+   範囲で書く。性格づけは診断としての読み解きで、事実として書かないこと。
+   img … 画像を置いたら、shijin/ からの相対パスを書く（例 "青龍.jpg"）。null なら出さない。 */
+var SHIJIN = {
+  seiryu: {
+    num: "1",
+    img: null,
+    name: "青龍",
+    yomi: "せいりゅう",
+    meta: "東 ／ 春 ／ 青",
+    catch: "まだ何もないところから、始める人",
+    desc: "青龍は、東を守る龍です。季節は春、色は青。五行では木にあたります。「青春」という言葉は、この春と青の組み合わせから来ています。大相撲の土俵の上に下がる四色の房のうち、青い房が青龍です。\n\nあなたは、始める人です。まだ誰もやっていないことや、形になっていないことに、いちばん先に手を伸ばす。準備が整うのを待つより、動きながら整えていくほうが合っています。\n\n芽が出る前の土は、何もないように見えます。あなたが動くと、そこから何かが出てきます。"
+  },
+  suzaku: {
+    num: "2",
+    img: null,
+    name: "朱雀",
+    yomi: "すざく",
+    meta: "南 ／ 夏 ／ 朱",
+    catch: "熱が、そのまま人に伝わる人",
+    desc: "朱雀は、南を守る鳥です。季節は夏、色は朱。五行では火にあたります。夏を「朱夏」と呼ぶのは、ここから来た言葉です。土俵の上では、赤い房が朱雀です。\n\nあなたは、熱を伝える人です。うれしいことも好きなものも、しまい込まずに外へ出す。それを見た人が、つられて動き出します。\n\n自分では普通にしているつもりでも、あなたがいる場所は少し明るくなっています。"
+  },
+  byakko: {
+    num: "3",
+    img: null,
+    name: "白虎",
+    yomi: "びゃっこ",
+    meta: "西 ／ 秋 ／ 白",
+    catch: "迷いを切って、形にする人",
+    desc: "白虎は、西を守る虎です。季節は秋、色は白。五行では金にあたります。秋を「白秋」と呼ぶのは、ここから来た言葉です。土俵の上では、白い房が白虎です。\n\nあなたは、決める人です。いるものといらないものを見分けて、残すほうを選ぶ。話がまとまらない時、最後に「じゃあこうしよう」と言うのは、たぶんあなたです。\n\n秋は、実ったものを刈り取る季節です。あなたが決めると、ものごとが形になります。"
+  },
+  genbu: {
+    num: "4",
+    img: null,
+    name: "玄武",
+    yomi: "げんぶ",
+    meta: "北 ／ 冬 ／ 黒",
+    catch: "動じずに、守りつづける人",
+    desc: "玄武は、北を守る霊獣です。亀に蛇が巻きついた姿で描かれます。季節は冬、色は黒。五行では水にあたります。冬を「玄冬」と呼ぶのは、ここから来た言葉です。土俵の上では、黒い房が玄武です。\n\nあなたは、守る人です。まわりが慌てている時ほど落ち着いていて、急がず、自分の速さで進む。目立たなくても、あなたがいるから崩れずに済んでいることがあります。\n\n冬のあいだ、土の下では春の支度が進んでいます。あなたが蓄えてきたものは、次につながっていきます。"
+  }
+};
+
+/* LINE友だち追加URL。来場者向けの共通窓口ひとつ。四神によって出し分けない。 */
+var LINE_URL = "https://lin.ee/zbT55QS";
+
+/* どこから来たか。ゲストLPからのリンクには ?from=lp_… が付いている。
+   計測イベントに entry として添えて、入口ごとの完走率を見られるようにする。 */
+var ENTRY = (function () {
+  var m = /[?&]from=([a-z0-9_-]{1,24})(?:&|$)/i.exec(location.search);
+  return m ? m[1].toLowerCase() : "direct";
+})();
+
+var SAVE_KEY = "shijin-result";
+var SAVE_DAYS = 30;
+
+var cur = 0;
+var answers = [];       // 各問で選ばれた四神
+var resultType = null;
+var fired = {};         // 計測イベントの二重発火よけ
+
+/* ---------------------- 計測 ----------------------
+   完走率  = ShijinComplete / ShijinStart
+   離脱設問 = ShijinQ1..Q7 の落差で見る
+   一度送ったイベントは、戻る操作をしても送り直さない。 */
+function track(name, params) {
+  if (fired[name]) return;
+  fired[name] = true;
+  var p = params || {};
+  p.entry = ENTRY;
+  if (typeof fbq !== "undefined") fbq("trackCustom", name, p);
+}
+
+function startDiagnosis() {
+  cur = 0;
+  answers = [];
+  resultType = null;
+  track("ShijinStart");
+  renderQuestion(0);
+  show("scr-question");
+}
+
+function renderQuestion(i) {
+  var q = QUESTIONS[i];
+  var pct = ((i + 1) / QUESTIONS.length) * 100;
+  document.getElementById("prog-label").textContent = "Q" + (i + 1) + " / " + QUESTIONS.length;
+  document.getElementById("prog-fill").style.width = pct + "%";
+  document.getElementById("q-text").textContent = q.text;
+
+  var labels = ["A", "B", "C", "D"];
+  var wrap = document.getElementById("choices");
+  wrap.innerHTML = "";
+  q.choices.forEach(function (choice, idx) {
+    var btn = document.createElement("button");
+    btn.className = "choice";
+    var lbl = document.createElement("span");
+    lbl.className = "choice-lbl";
+    lbl.textContent = labels[idx] + ".";
+    btn.appendChild(lbl);
+    btn.appendChild(document.createTextNode(choice[1]));
+    btn.onclick = function () { pick(choice[0]); };
+    wrap.appendChild(btn);
+  });
+
+  document.getElementById("btn-back").hidden = (i === 0);
+}
+
+function pick(type) {
+  answers[cur] = type;
+  track("ShijinQ" + (cur + 1));
+  cur++;
+  if (cur < QUESTIONS.length) {
+    renderQuestion(cur);
+    window.scrollTo(0, 0);
+  } else {
+    showResult(calcResult(answers), true);
+  }
+}
+
+function goBack() {
+  if (cur === 0) return;
+  cur--;
+  answers.length = cur;
+  renderQuestion(cur);
+  window.scrollTo(0, 0);
+}
+
+function calcResult(ans) {
+  var score = { seiryu: 0, suzaku: 0, byakko: 0, genbu: 0 };
+  ans.forEach(function (type, i) {
+    score[type] += QUESTIONS[i].weight || 1;
+  });
+  var max = Math.max(score.seiryu, score.suzaku, score.byakko, score.genbu);
+  // 同点は TIE_BREAK の並び順で決める（先に出てくるほうが勝ち）
+  return TIE_BREAK.filter(function (t) { return score[t] === max; })[0];
+}
+
+function showResult(type, isNew) {
+  resultType = type;
+  var s = SHIJIN[type];
+
+  var name = document.getElementById("r-name");
+  name.textContent = s.name;
+  name.setAttribute("data-t", type);
+  document.getElementById("r-yomi").textContent       = s.yomi;
+  document.getElementById("r-catch").textContent      = s.catch;
+  document.getElementById("r-meta").textContent       = s.meta;
+  document.getElementById("r-desc").textContent       = s.desc;
+  document.getElementById("benefit-name").textContent = s.name;
+  document.getElementById("inst-number").textContent  = s.num;
+  document.getElementById("btn-line").href            = LINE_URL;
+
+  // 方位の図を、当てはまる一体だけ明るくして出す
+  var holder = document.getElementById("r-compass");
+  var compass = document.getElementById("compass").cloneNode(true);
+  compass.removeAttribute("id");
+  compass.setAttribute("data-hl", type);
+  compass.setAttribute("aria-label", "あなたの四神は" + s.name);
+  holder.innerHTML = "";
+  holder.appendChild(compass);
+
+  var figure = document.getElementById("r-figure");
+  if (s.img) {
+    var img = document.getElementById("r-img");
+    img.alt = s.name;
+    img.onload = function () { figure.hidden = false; };
+    img.onerror = function () { figure.hidden = true; };
+    img.src = s.img;
+  } else {
+    figure.hidden = true;
+  }
+
+  if (isNew) {
+    saveResult(type);
+    track("ShijinComplete", { shijin_type: type });
+  }
+  show("scr-result");
+}
+
+/* 結果を端末に覚えておく。LINEを開いて戻ってきたときにページが読み直されても、
+   番号を見直せるようにするため（広告から開くアプリ内ブラウザで起きやすい）。 */
+function saveResult(type) {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ type: type, at: Date.now() }));
+  } catch (e) { /* 保存できない端末では何もしない */ }
+}
+
+function loadSaved() {
+  try {
+    var saved = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
+    if (!saved || !SHIJIN[saved.type]) return null;
+    if (Date.now() - saved.at > SAVE_DAYS * 24 * 60 * 60 * 1000) return null;
+    return saved.type;
+  } catch (e) {
+    return null;
+  }
+}
+
+function showSaved() {
+  var type = loadSaved();
+  if (type) showResult(type, false);
+}
+
+function show(id) {
+  var screens = document.querySelectorAll(".screen");
+  for (var i = 0; i < screens.length; i++) screens[i].classList.remove("active");
+  document.getElementById(id).classList.add("active");
+  window.scrollTo(0, 0);
+}
+
+function trackLine() {
+  // 標準イベント Lead は line/ のページと揃える。連打で複数回数えないよう1回に絞る。
+  if (!fired["Lead"]) {
+    fired["Lead"] = true;
+    if (typeof fbq !== "undefined") fbq("track", "Lead");
+  }
+  track("ShijinLineClick", { shijin_type: resultType });
+}
+
+if (loadSaved()) document.getElementById("btn-resume").hidden = false;
+</script>
+</body>
+</html>
