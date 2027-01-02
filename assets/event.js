@@ -18,6 +18,11 @@
      event-past    開催日を過ぎている（「終了しました」の案内に切り替える）
 
    JavaScript から使うときは window.buchiEvent（Promise）を待つ。
+   上の項目のほかに、次のものが入っている。
+     recruit   出展者募集の状況（下の recruitStatus を参照）
+     startISO  開始の日時 "2027-02-23T10:30:00+09:00"（検索エンジン向けの情報に使う）
+     endISO    終了の日時
+     config    読んだ設定そのもの
    ===================================================================== */
 (function () {
   var CONFIG_URL = "/apply/config.json";
@@ -27,6 +32,37 @@
       return String.fromCharCode(c.charCodeAt(0) - 0xFEE0);
     });
   }
+
+  // "2026-10-01 12:00:00"（日本時間）→ ミリ秒。空欄・読めない値は null（その側は制限なし）。
+  function parseJst(text) {
+    var m = String(text || "").trim()
+      .match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/);
+    if (!m) return null;
+    var t = Date.parse(m[1] + "-" + m[2] + "-" + m[3] + "T" + m[4] + ":" + m[5] + ":" + (m[6] || "00") + "+09:00");
+    return isNaN(t) ? null : t;
+  }
+
+  // 出展者募集の状況。申込フォーム（apply/script.js の getApplicationPeriod / isBoothFull）と同じ見方。
+  //   before    受付開始前
+  //   open      受付中
+  //   waitlist  全ブース満枠・キャンセル待ち受付中
+  //   full      全ブース満枠（キャンセル待ちなし）
+  //   closed    受付終了、または開催日を過ぎた
+  // ここで見るのは管理画面の「満枠」チェックだけ。定員に達したかどうかの数は Worker が持っている。
+  function recruitStatus(cfg, isPast) {
+    if (isPast) return "closed";
+    var now = Date.now();
+    var start = parseJst(cfg.applicationStart);
+    var end = parseJst(cfg.applicationEnd);
+    if (start !== null && now < start) return "before";
+    if (end !== null && now > end) return "closed";
+    var booths = Array.isArray(cfg.booths) ? cfg.booths : [];
+    var allFull = booths.length > 0 && booths.every(function (b) { return b && b.soldOut; });
+    if (!allFull) return "open";
+    return cfg.waitlistEnabled !== false ? "waitlist" : "full";
+  }
+
+  function pad2(n) { return (n < 10 ? "0" : "") + n; }
 
   // "2027年2月23日（火・祝）　10:30~16:30" のような設定値を、日付と時間に分ける。
   function parse(cfg) {
@@ -45,6 +81,12 @@
       isPast = Date.now() >= end;
     }
 
+    // "10:30〜16:30" → 開始と終了の日時（日本時間）。読めないときは空欄。
+    var hm = time.match(/(\d{1,2}):(\d{2})\D+(\d{1,2}):(\d{2})/);
+    var day = ymd ? ymd[1] + "-" + pad2(+ymd[2]) + "-" + pad2(+ymd[3]) : "";
+    var startISO = day && hm ? day + "T" + pad2(+hm[1]) + ":" + hm[2] + ":00+09:00" : "";
+    var endISO = day && hm ? day + "T" + pad2(+hm[3]) + ":" + hm[4] + ":00+09:00" : "";
+
     return {
       round: round,
       date: date,
@@ -52,7 +94,11 @@
       monthDay: ymd ? (+ymd[2]) + "月" + (+ymd[3]) + "日" : "",
       place: place,
       title: (round ? round + " " : "") + "ぶち癒しフェスタin東京",
-      isPast: isPast
+      isPast: isPast,
+      recruit: recruitStatus(cfg, isPast),
+      startISO: startISO,
+      endISO: endISO,
+      config: cfg
     };
   }
 

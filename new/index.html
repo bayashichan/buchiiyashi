@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ぶち癒しフェスタin東京｜浅草で開く、入場無料の癒しイベント</title>
+  <meta name="description" content="東京・浅草で開く、入場無料・出入り自由の癒しイベント。占い・ヒーリング・ボディケア・物販など150以上のブースが集まります。開催日、ゲスト、アクセスのご案内。">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ぶち癒しフェスタin東京">
+  <meta property="og:title" content="ぶち癒しフェスタin東京">
+  <meta property="og:description" content="東京・浅草で開く、入場無料・出入り自由の癒しイベント。占い・ヒーリング・ボディケア・物販など150以上のブースが集まります。">
+  <meta property="og:url" content="https://buchiiyashifestatokyo.com/">
+  <meta property="og:image" content="https://buchiiyashifestatokyo.com/assets/img/og.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#fff7ed">
+  <link rel="icon" type="image/png" href="/apply/favicon.png">
+  <!-- 下書きのあいだは検索に出さない。トップを差し替えるときに外す（new/README.md）。 -->
+  <meta name="robots" content="noindex">
+
+  <!-- ===================================================================
+       トップページ（下書き）。トップを差し替えるまでは /new/ に置く。
+       仕事は1つ：検索・Instagram・チラシから来た人に「いつ・どこで・何があるか」を
+       伝えて、四神診断（→LINE登録）へ案内する。
+
+       このページに直接書かないもの（管理画面の設定 /apply/config.json から出す）
+         開催回・日時・会場、出展者募集の状況（一番上の帯）
+       このページに直接書いてあるもの（変えるときはここを直す）
+         ゲスト（/lp/ にも同じ内容がある）、講座、来場された方の声、よくある質問、主催
+       =================================================================== -->
+
+  <!-- Meta Pixel（計測用）。ぶち癒しフェスタ共通ピクセル。ほかのページと同じID。 -->
+  <script>
+    !function(f,b,e,v,n,t,s)
+    {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+    n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+    if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+    n.queue=[];t=b.createElement(e);t.async=!0;
+    t.src=v;s=b.getElementsByTagName(e)[0];
+    s.parentNode.insertBefore(t,s)}(window, document,'script',
+    'https://connect.facebook.net/en_US/fbevents.js');
+    fbq('init', '1143852114505095');
+    fbq('track', 'PageView');
+  </script>
+  <noscript><img height="1" width="1" style="display:none"
+    src="https://www.facebook.com/tr?id=1143852114505095&ev=PageView&noscript=1"
+    /></noscript>
+
+  <!-- Googleアナリティクス。Googleサイトのホームで使っていたものと同じ番号。 -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-9CFKH2KCMY"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-9CFKH2KCMY');
+  </script>
+
+  <link rel="stylesheet" href="/assets/site.css">
+  <!-- 開催回・日時・会場は管理画面の設定から出す（このページには直接書かない）。 -->
+  <script src="/assets/event.js"></script>
+</head>
+<body>
+
+<!-- ================= 0. 出展者募集の帯（1行） =================
+     文面は下のスクリプトが、設定の受付期間と満枠の状況から決める。募集前と終了後は出さない。
+     リンク先は「出展したい方へ」のページができるまで、Googleサイトの同じページ。 -->
+<a class="band" id="band" hidden
+   href="https://sites.google.com/view/buchiiyashi/%E5%87%BA%E5%B1%95%E3%82%92%E3%81%94%E5%B8%8C%E6%9C%9B%E3%81%AE%E6%96%B9%E3%81%B8"></a>
+
+<div class="wrap">
+
+  <!-- ================= 1. 最初の画面 ================= -->
+  <header class="hero">
+    <img class="hero-logo" src="/assets/img/logo.png" width="720" height="562" alt="">
+    <h1 class="hero-title"><span class="ev-live" data-event="round"></span> ぶち癒しフェスタin東京</h1>
+    <p class="hero-lead">占い・ヒーリング・ボディケアなど<br>150以上のブースが集まる癒しのイベント</p>
+
+    <dl class="facts ev-live">
+      <div>
+        <dt>日時</dt>
+        <dd><strong data-event="date"></strong> <span data-event="time"></span></dd>
+      </div>
+      <div>
+        <dt>会場</dt>
+        <dd>
+          <span data-event="place"></span>
+          <small id="hero-access">浅草駅から徒歩約5分</small>
+        </dd>
+      </div>
+      <div>
+        <dt>入場</dt>
+        <dd>無料・出入り自由<br>先着順来場者プレゼントあり</dd>
+      </div>
+    </dl>
+    <p class="hero-note ev-fallback">日時と会場は、公式LINEでお知らせしています。</p>
+    <p class="hero-note ev-past">この回は終了しました。<br>次回の日程は公式LINEでお知らせします。</p>
+
+    <a class="btn ev-upcoming" href="/shijin/?from=top" data-track="diagnosis" data-pos="hero">
+      四神診断をしてみる
+      <small>7問・1分ほど。届く画像が当日のクーポンになります</small>
+    </a>
+    <a class="btn ev-past" href="https://lin.ee/zbT55QS" target="_blank" rel="noopener" data-track="line" data-pos="hero_past">
+      公式LINEで次回のお知らせを受け取る
+    </a>
+  </header>
+
+  <main>
+    <!-- ================= 2. どんなイベントか ================= -->
+    <section class="block">
+      <h2 class="block-title">どんなイベント？</h2>
+      <div class="text">
+        <p>入場無料。元気がコンセプトの癒しイベント。</p>
+        <p>占い・リーディング・ヒーリング・整体・マッサージ・アロマから、パワーストーンやハンドメイド作品の販売まで。イベント価格で体験できます。</p>
+        <p>山口を拠点に、10年続くフェスタです。</p>
+      </div>
+      <figure class="photo">
+        <img src="/assets/img/venue.jpg" width="1000" height="750" alt="ブースが並ぶ会場の様子" loading="lazy">
+      </figure>
+      <div class="photos2">
+        <img src="/assets/img/scene-reading.jpg" width="600" height="400" alt="ブースで話をしている様子" loading="lazy">
+        <img src="/assets/img/scene-bodycare.jpg" width="600" height="400" alt="ボディケアのブースの様子" loading="lazy">
+      </div>
+      <!-- 出展者紹介のページができたら、この1行をそのページへのリンクに替える。 -->
+      <p class="note ev-upcoming">出展者の紹介は、準備ができ次第このページに載せます。</p>
+    </section>
+
+    <!-- ================= 3. ゲスト =================
+         /lp/ にも同じ3人がいる。ゲストを変えるときは両方を直す。 -->
+    <section class="block ev-upcoming">
+      <h2 class="block-title">スペシャルゲスト</h2>
+      <div class="guest-others">
+
+        <article class="guest">
+          <img class="guest-photo" src="/assets/img/guest-yagyu-s.jpg" width="240" height="240" alt="柳生忠司さん" loading="lazy">
+          <h3 class="guest-name">柳生忠司<small>さん</small></h3>
+          <p class="guest-title">霊能力者／YouTube「プロ霊能力者チャンネル」</p>
+          <p class="guest-short">除霊・浄化の動画で親しまれている霊能力者。当日は、かんめいさんとの講演会に登壇されます。</p>
+        </article>
+
+        <article class="guest">
+          <img class="guest-photo" src="/assets/img/guest-takako-s.jpg" width="240" height="240" alt="TAKAKOさん" loading="lazy">
+          <h3 class="guest-name">TAKAKO<small>さん</small></h3>
+          <p class="guest-title">龍神アーティスト／ビューティクリエイター</p>
+          <p class="guest-short">世界平和を祈る「TAKAKO龍神アート」を発信されています。</p>
+        </article>
+
+        <article class="guest">
+          <img class="guest-photo" src="/assets/img/guest-apollon-s.jpg" width="240" height="240" alt="アポロン山崎さん" loading="lazy">
+          <h3 class="guest-name">アポロン山崎<small>さん</small></h3>
+          <p class="guest-title">吉本興業所属の占い芸人</p>
+          <p class="guest-short">テレビ・ラジオ・雑誌に出演。鑑定人数は8万人以上。</p>
+        </article>
+
+      </div>
+    </section>
+
+    <!-- ================= 4. 四神診断への案内（LINE登録の入口） ================= -->
+    <section class="block ev-upcoming">
+      <div class="cta">
+        <h2 class="cta-title">来る前に、四神診断</h2>
+        <p class="cta-text">フェスタでは毎回、開催に合わせた診断を用意しています。今回は四神。7つの質問で、あなたを守る一体がわかります。</p>
+        <p class="cta-text">診断のあとLINEで届く画像は、当日、会場でクーポンとして使えます。</p>
+        <a class="btn" href="/shijin/?from=top" data-track="diagnosis" data-pos="block">
+          四神診断をはじめる
+          <small>7問・1分ほど</small>
+        </a>
+      </div>
+      <a class="sub-link" href="https://lin.ee/zbT55QS" target="_blank" rel="noopener" data-track="line" data-pos="block">
+        診断はせずに、LINEで開催のお知らせだけ受け取る
+      </a>
+    </section>
+
+    <!-- ================= 5. 講座 =================
+         1講座につき1行。data-until の日（日本時間）を過ぎた行は自動で消え、
+         全部消えたらこの欄ごと出なくなる。詳しい内容は講座のページができたらそこへ移す。 -->
+    <section class="block" id="courses">
+      <h2 class="block-title">講座のご案内</h2>
+      <ul class="rows">
+        <li data-until="2027-02-21">
+          <span class="when">2027年2月21日（日）横浜</span>
+          魂を磨く糸魚川翡翠講座
+          <small>満枠・キャンセル待ち受付中</small>
+        </li>
+        <li data-until="2027-02-22">
+          <span class="when">2027年2月22日（月）横浜</span>
+          超！マイナスエナジープロテクト講座
+          <small>講師：かんめいさん</small>
+        </li>
+      </ul>
+      <p class="note">お申し込み・お問い合わせは、<a href="https://lin.ee/w1KVIjM" target="_blank" rel="noopener" data-track="line" data-pos="courses">公式LINE</a>から。</p>
+    </section>
+
+    <!-- ================= 6. アクセス =================
+         住所と最寄り駅は台東館のもの。設定の会場が台東館でなくなったら、この欄は出さない。 -->
+    <section class="block ev-live" id="access">
+      <h2 class="block-title">アクセス</h2>
+      <dl class="facts">
+        <div>
+          <dt>会場</dt>
+          <dd>
+            <span data-event="place"></span>
+            <small>〒111-0033 東京都台東区花川戸2-6-5</small>
+          </dd>
+        </div>
+        <div>
+          <dt>電車</dt>
+          <dd>
+            銀座線 浅草駅 7番出口から徒歩約5分
+            <small>都営浅草線 浅草駅 A5番出口から徒歩約8分</small>
+          </dd>
+        </div>
+      </dl>
+      <a class="btn btn-sub" target="_blank" rel="noopener" data-track="map"
+         href="https://www.google.com/maps/search/?api=1&query=%E6%9D%B1%E4%BA%AC%E9%83%BD%E7%AB%8B%E7%94%A3%E6%A5%AD%E8%B2%BF%E6%98%93%E3%82%BB%E3%83%B3%E3%82%BF%E3%83%BC%E5%8F%B0%E6%9D%B1%E9%A4%A8">
+        Googleマップで開く
+      </a>
+    </section>
+
+    <!-- ================= 7. 来場された方の声 =================
+         来場者アンケートの原文。掲載してよいかは持ち主に確認中（new/README.md）。 -->
+    <section class="block">
+      <h2 class="block-title">来場された方の声</h2>
+      <blockquote class="voice">
+        今回初めて伺いました。1人で行っても大丈夫な雰囲気と出展者様の多さ、その中で素敵な出会いもあり、とても楽しい時間を過ごすことができました。
+        <cite>第6回 来場者アンケートより</cite>
+      </blockquote>
+      <blockquote class="voice">
+        軽い気持ちで参加させていただきましたが、皆さん優しく背中を押してくれる言葉をかけていただき、気がつけば、いろいろ話していて、心が軽くなり、頑張ろう！と思えました。
+        <cite>第6回 来場者アンケートより</cite>
+      </blockquote>
+      <blockquote class="voice">
+        今回初めて行きました。どこを回ればいいのかさっぱり分からない中、２つのブースを体験してみましたがとても温かく接して頂いて楽しく過ごせました。
+        <cite>第6回 来場者アンケートより</cite>
+      </blockquote>
+    </section>
+
+    <!-- ================= 8. よくある質問 ================= -->
+    <section class="block">
+      <h2 class="block-title">よくある質問</h2>
+      <dl class="qa">
+        <div>
+          <dt>入場料はいくらですか？</dt>
+          <dd>入場は無料です。どなたでもお気軽にご来場いただけます。</dd>
+        </div>
+        <div>
+          <dt>予約なしで入れますか？</dt>
+          <dd>はい、事前予約なしでもそのままご入場いただけます。</dd>
+        </div>
+        <div>
+          <dt>男性でも参加できますか？</dt>
+          <dd>もちろん大歓迎です。性別・年齢を問わずお楽しみいただけます。</dd>
+        </div>
+        <div>
+          <dt>子ども連れでも大丈夫ですか？</dt>
+          <dd>はい、小さなお子さま連れでも安心してご来場いただけます。</dd>
+        </div>
+      </dl>
+    </section>
+
+    <!-- ================= 9. 主催 ================= -->
+    <section class="block">
+      <h2 class="block-title">主催</h2>
+      <div class="guest-others">
+        <article class="guest">
+          <img class="guest-photo" src="/assets/img/organizer-kanmei.jpg" width="240" height="240" alt="井上かんめい" loading="lazy">
+          <h3 class="guest-name">井上かんめい</h3>
+          <p class="guest-title">アーキエンジェルハピネス協会 顧問</p>
+          <p class="guest-short">霊視鑑定士。フェロモンアップヒーリング®開発者。</p>
+        </article>
+        <article class="guest">
+          <img class="guest-photo" src="/assets/img/organizer-michelle.jpg" width="240" height="240" alt="マリアンヌ＊ミシェル" loading="lazy">
+          <h3 class="guest-name">マリアンヌ＊ミシェル</h3>
+          <p class="guest-title">アーキエンジェルハピネス協会 代表</p>
+          <p class="guest-short">巫女セラピスト。株式会社Kヒーリング代表取締役社長。</p>
+        </article>
+      </div>
+      <dl class="credits">
+        <dt>ぶち癒しフェスタin東京実行委員会</dt>
+        <dd>カラフルセラピストかず／龍吟コンダクター 岩戸 光／こころと身体を癒やす人 あこ／ばやし｜一歩踏み出す、声で才能診断</dd>
+        <dt>協賛</dt>
+        <dd>株式会社HAA</dd>
+      </dl>
+    </section>
+  </main>
+
+  <!-- ================= 10. 一番下 ================= -->
+  <footer class="foot">
+    <p class="foot-links">
+      <a href="https://lin.ee/43uE1gC" target="_blank" rel="noopener" data-track="line" data-pos="contact">お問い合わせ（公式LINE）</a>
+      <a href="https://www.instagram.com/buchi2024iyashifesta.in.tokyo" target="_blank" rel="noopener">Instagram</a>
+      <a href="https://www.facebook.com/profile.php?id=61558057923078" target="_blank" rel="noopener">Facebook</a>
+      <a href="https://sites.google.com/view/buchiiyashi/%E5%87%BA%E5%B1%95%E3%82%92%E3%81%94%E5%B8%8C%E6%9C%9B%E3%81%AE%E6%96%B9%E3%81%B8">出展をご希望の方へ</a>
+    </p>
+    ぶち癒しフェスタin東京<br>
+    主催：アーキエンジェルハピネス協会
+  </footer>
+
+</div>
+
+<script>
+(function () {
+  /* ---------------------- 終わった講座は出さない ----------------------
+     data-until は日本時間の日付。その日の終わりまで出す。 */
+  var rows = document.querySelectorAll("[data-until]");
+  var left = 0;
+  for (var i = 0; i < rows.length; i++) {
+    var d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(rows[i].getAttribute("data-until"));
+    var end = d ? Date.UTC(+d[1], +d[2] - 1, +d[3] + 1) - 9 * 60 * 60 * 1000 : Infinity;
+    if (Date.now() >= end) rows[i].hidden = true; else left++;
+  }
+  if (!left) document.getElementById("courses").hidden = true;
+
+  /* ---------------------- 出展者募集の帯 ----------------------
+     管理画面の「満枠」チェックだけでは受付中に見えるとき、定員に達していないかを
+     Worker に確かめる（申込フォームと同じ問い合わせ）。取れなければ設定のままにする。 */
+  function recruitNow(ev) {
+    var cfg = ev.config;
+    var booths = Array.isArray(cfg.booths) ? cfg.booths : [];
+    var counted = booths.some(function (b) {
+      return b.capacity !== undefined && b.capacity !== null && b.capacity !== "";
+    });
+    if (ev.recruit !== "open" || !counted || !cfg.workerUrl) return Promise.resolve(ev.recruit);
+    return fetch(cfg.workerUrl + "/api/public/booth-availability")
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (result) {
+        if (!result || !result.success || !result.booths) return "open";
+        var allFull = booths.every(function (b) {
+          return b.soldOut || (result.booths[b.id] && result.booths[b.id].full);
+        });
+        if (!allFull) return "open";
+        return cfg.waitlistEnabled !== false ? "waitlist" : "full";
+      })
+      .catch(function () { return "open"; });
+  }
+
+  function showBand(ev, status) {
+    // スマホで1行に収まる長さにしておく。
+    var text = {
+      open: "<b>" + ev.round + " 出展者を募集しています</b>",
+      waitlist: "<b>" + ev.round + " 出展募集は満枠</b>（キャンセル待ち受付中）",
+      full: "<b>" + ev.round + " 出展募集は満枠になりました</b>"
+    }[status];
+    if (!text) return;  // 受付開始前・終了後は出さない
+    var band = document.getElementById("band");
+    band.innerHTML = text + " ›";
+    band.hidden = false;
+  }
+
+  /* ---------------------- 検索エンジン向けの開催情報 ----------------------
+     開催日・会場・入場無料を、検索エンジンが読める形でも入れる。日付は設定から作る。 */
+  function addEventData(ev, isTaito) {
+    if (!ev.startISO) return;
+    var home = "https://buchiiyashifestatokyo.com/";
+    var data = {
+      "@context": "https://schema.org",
+      "@type": "Event",
+      name: ev.title,
+      description: document.querySelector('meta[name="description"]').content,
+      startDate: ev.startISO,
+      endDate: ev.endISO,
+      eventStatus: "https://schema.org/EventScheduled",
+      eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
+      isAccessibleForFree: true,
+      url: home,
+      image: [home + "assets/img/og.jpg"],
+      location: { "@type": "Place", name: ev.place },
+      offers: { "@type": "Offer", price: "0", priceCurrency: "JPY", availability: "https://schema.org/InStock", url: home },
+      organizer: { "@type": "Organization", name: "アーキエンジェルハピネス協会", url: home }
+    };
+    // 住所は台東館のもの。会場が変わったら入れない。
+    if (isTaito) {
+      data.location.address = {
+        "@type": "PostalAddress",
+        postalCode: "111-0033",
+        addressRegion: "東京都",
+        addressLocality: "台東区",
+        streetAddress: "花川戸2-6-5",
+        addressCountry: "JP"
+      };
+    }
+    var s = document.createElement("script");
+    s.type = "application/ld+json";
+    s.textContent = JSON.stringify(data);
+    document.head.appendChild(s);
+  }
+
+  window.buchiEvent.then(function (ev) {
+    if (!ev) return;
+    // 住所と最寄り駅は台東館のもの。会場が変わったら、古い案内を出さない。
+    var isTaito = ev.place.indexOf("台東館") !== -1;
+    if (!isTaito) {
+      document.getElementById("access").hidden = true;
+      document.getElementById("hero-access").hidden = true;
+    }
+    if (!ev.isPast) addEventData(ev, isTaito);
+    recruitNow(ev).then(function (status) { showBand(ev, status); });
+  });
+
+  /* ---------------------- 計測 ----------------------
+     トップに来た人   = このページの PageView
+     診断へ進んだ人   = TopDiagnosisClick（診断側の ShijinStart に entry=top が付く）
+     LINEへ進んだ人   = TopLineClick ＋ 標準イベント Lead
+     地図を開いた人   = TopMapClick
+     pos は押した場所（hero / block / courses / contact など）。同じ場所は1回だけ数える。 */
+  var NAMES = { diagnosis: "TopDiagnosisClick", line: "TopLineClick", map: "TopMapClick" };
+  var fired = {};
+  function send(name, params) {
+    if (typeof fbq !== "undefined") fbq("trackCustom", name, params);
+    if (typeof gtag !== "undefined") gtag("event", name, params);
+  }
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest ? e.target.closest("a[data-track]") : null;
+    if (!a) return;
+    var kind = a.getAttribute("data-track");
+    var pos = a.getAttribute("data-pos") || "";
+    if (kind === "line" && !fired.Lead) {
+      fired.Lead = true;
+      if (typeof fbq !== "undefined") fbq("track", "Lead");
+    }
+    var key = kind + ":" + pos;
+    if (fired[key] || !NAMES[kind]) return;
+    fired[key] = true;
+    send(NAMES[kind], { pos: pos });
+  });
+})();
+</script>
+</body>
+</html>
