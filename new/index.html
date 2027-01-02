@@ -81,26 +81,31 @@
         <h1 class="hero-title"><img src="/assets/img/logo.png" width="720" height="562" alt="ぶち癒しフェスタin東京"></h1>
         <p class="badge"><b>入場<br>無料</b><span>出入り自由</span></p>
       </div>
-      <p class="hero-lead">占い・ヒーリング・ボディケアなど<br><mark>150以上のブース</mark>が集まる<br class="sp-br">癒しのイベント</p>
+      <!-- 何のイベントかを、ロゴのすぐ下に大きく。その下に中身を小さく1行で。
+           文言は持ち主と相談中（候補は new/README.md）。 -->
+      <p class="hero-what is-2"><mark>スピリチュアルと</mark><br><mark>癒しのイベント</mark></p>
+      <p class="hero-sub">占い・ヒーリング・ボディケアなど<b>150以上のブース</b></p>
 
-      <!-- 大きな日付は設定から出す。日付が読めない書き方のときは、設定の文字をそのまま出す。 -->
+      <!-- 日時と会場の囲み。大きな日付は設定から出す。
+           日付が読めない書き方のときは、設定の文字がそのまま出る。 -->
       <div class="when ev-live">
-        <p class="when-big" id="when-big" aria-hidden="true">
+        <p class="when-big" aria-hidden="true">
           <span class="when-year"><span data-event="round"></span><br><span data-event="year"></span></span>
           <span class="when-md" data-event="md"></span>
-          <span class="when-wd" id="when-wd"></span>
+          <span class="when-wd" data-event="wdLines"></span>
         </p>
-        <p class="when-plain vh" id="when-plain"><span data-event="round"></span> <span data-event="date"></span></p>
+        <p class="when-plain"><span data-event="round"></span> <span data-event="date"></span></p>
         <p class="when-time" data-event="time"></p>
         <p class="place"><span class="tag">会場</span><span data-event="place"></span><small id="hero-access">浅草駅から徒歩約5分</small></p>
-        <p class="present">先着順来場者プレゼントあり</p>
       </div>
       <p class="hero-note ev-fallback">日時と会場は、公式LINEでお知らせしています。</p>
       <p class="hero-note ev-past">この回は終了しました。<br>次回の日程は公式LINEでお知らせします。</p>
 
+      <p class="present ev-live">先着順来場者プレゼントあり</p>
+
       <a class="btn ev-upcoming" href="/shijin/?from=top" data-track="diagnosis" data-pos="hero">
         四神診断をしてみる
-        <small>7問・1分ほど。届く画像が当日のクーポンになります</small>
+        <small>7問・1分ほど</small>
       </a>
       <a class="btn ev-past" href="https://lin.ee/zbT55QS" target="_blank" rel="noopener" data-track="line" data-pos="hero_past">
         公式LINEで次回のお知らせを受け取る
@@ -420,22 +425,8 @@
     document.head.appendChild(s);
   }
 
-  /* ---------------------- 大きな日付 ----------------------
-     「2.23」と曜日の丸は、設定の日付が「2027年2月23日（火・祝）」の形で読めたときだけ出す。
-     読めないときは、設定の文字をそのまま出す。曜日は設定のかっこの中をそのまま使う。 */
-  function showWhen(ev) {
-    var plain = document.getElementById("when-plain");
-    if (!ev.md) {
-      document.getElementById("when-big").hidden = true;
-      plain.classList.remove("vh");
-      return;
-    }
-    document.getElementById("when-wd").textContent = ev.wd.split("・").join("\n");
-  }
-
   window.buchiEvent.then(function (ev) {
     if (!ev) return;
-    showWhen(ev);
     // 住所と最寄り駅は台東館のもの。会場が変わったら、古い案内を出さない。
     var isTaito = ev.place.indexOf("台東館") !== -1;
     if (!isTaito) {

@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets" / "fonts"
 
 # この書体を使うページ。
-PAGES = ["new/index.html"]
+PAGES = ["new/index.html", "lp/index.html"]
 
 # 管理画面の設定のうち、ページに出る項目。
 CONFIG = "apply/config.json"
