@@ -11,7 +11,9 @@
    - 氏名・メール・電話・住所は、もとのデータに入っていない。項目を足さない。
    - 写真は、Workerが公開用に写したもの（photo）だけを出す（worker/src/exhibitor-photos.js）。
      申込時に保存した写真そのもののURLは使わない（Driveのファイル名が氏名なので、URLから氏名が分かる）。
+     写真は切らず、傾けず、もとの縦横比のまま出す（枠の大きさは festa.css）。
    - 席番号は、申込シートの「座席番号」に入ったものがそのまま出る（入るまでは何も出ない）。
+   - 名前の一覧は、いま出ている出展者だけを、下の一覧と同じ順で並べる。
    - 計測には出展名を送らない（押した場所の種類だけ）。
    ===================================================================== */
 (function () {
@@ -74,6 +76,7 @@
   var q = $("q"), reserve = $("reserve");
   var cats = $("cats"), genres = $("genres");
   var count = $("count"), clear = $("clear"), stale = $("stale");
+  var toc = $("toc"), tocList = $("tocList"), tocCount = $("tocCount");
   var items = [];
   var pickedCat = "";       // 選んでいる出展カテゴリ（1つ。空は「すべて」）
   var pickedGenres = [];    // 選んでいる「相談したいこと」（いくつでも。どれかに当てはまれば出す）
@@ -264,17 +267,19 @@
 
     var head = el("div", "ex-head");
     if (ex.photo) {
-      var img = el("img", "ex-photo");
+      // 枠の大きさは先に決めてある（festa.css）。写真はその中に、もとの縦横比のまま収める。
+      var frame = el("div", "ex-photo");
+      var img = el("img");
       img.alt = "";              // 名前はすぐ横に書いてある
-      img.width = 320;
-      img.height = 320;
       img.loading = "lazy";
       img.decoding = "async";
       img.referrerPolicy = "no-referrer";
+      img.addEventListener("load", function () { img.className = "is-in"; });
       // 読み込めなかった写真は、枠ごと外す（「画像なし」の絵は出さない）。
-      img.addEventListener("error", function () { if (img.parentNode) img.parentNode.removeChild(img); });
+      img.addEventListener("error", function () { if (frame.parentNode) frame.parentNode.removeChild(frame); });
       img.src = ex.photo;
-      head.appendChild(img);
+      frame.appendChild(img);
+      head.appendChild(frame);
     }
     var text = el("div", "ex-head-text");
     var tags = el("p", "ex-tags");
@@ -319,6 +324,17 @@
     return art;
   }
 
+  /* 名前の一覧の1行。押すと、その出展者（anchor）へ飛ぶ。席番号があれば、番号を先に出す。 */
+  function tocItem(ex, anchor) {
+    var li = el("li");
+    var a = el("a");
+    a.href = "#" + anchor;
+    if (ex.seats.length) a.appendChild(el("span", "ex-toc-no", ex.seats.join("・")));
+    a.appendChild(el("span", "ex-toc-name", ex.name));
+    li.appendChild(a);
+    return li;
+  }
+
   /* ---------------------- 絞り込み ---------------------- */
   function apply() {
     var words = norm(q.value).split(/[\s\u3000]+/).filter(Boolean);
@@ -329,6 +345,7 @@
         && (!onlyReserve || it.ex.canReserve)
         && words.every(function (w) { return it.ex.hay.indexOf(w) !== -1; });
       it.node.hidden = !ok;
+      it.toc.hidden = !ok;
       if (ok) shown++;
     });
     var filtered = words.length > 0 || !!pickedCat || pickedGenres.length > 0 || onlyReserve;
@@ -336,6 +353,10 @@
     clear.hidden = !filtered;
     empty.hidden = shown > 0;
     list.hidden = shown === 0;
+    // 名前の一覧も、いま出ている出展者だけにする。
+    toc.hidden = shown === 0;
+    tocCount.textContent = "（" + shown + "件）";
+    placeBack();
   }
 
   /* 押して選ぶボタン。選んでいるものは aria-pressed="true"（見た目も festa.css がこれで変える）。 */
@@ -351,7 +372,9 @@
       b.setAttribute("aria-pressed", String(b.getAttribute("data-value") === pickedCat));
     });
     Array.prototype.forEach.call(genres.children, function (b) {
-      b.setAttribute("aria-pressed", String(pickedGenres.indexOf(b.getAttribute("data-value")) !== -1));
+      var v = b.getAttribute("data-value");
+      // 「すべて」は、何も選んでいないときに選ばれた見た目にする。
+      b.setAttribute("aria-pressed", String(v ? pickedGenres.indexOf(v) !== -1 : !pickedGenres.length));
     });
   }
   // 並び順の決まっている言葉を先に、ほかにデータにあった言葉をその後ろに。
@@ -435,8 +458,9 @@
     }
     $("catGroup").hidden = catNames.length < 2;
 
-    // 相談したいことは、いくつでも選べる。
+    // 相談したいことは、いくつでも選べる。「すべて」を押すと、選んだものを全部外す。
     genres.textContent = "";
+    if (genreNames.length) genres.appendChild(chip("すべて", ""));
     genreNames.forEach(function (g) { genres.appendChild(chip(g, g)); });
     $("genreGroup").hidden = genreNames.length === 0;
     paintChips();
@@ -447,20 +471,37 @@
     q.placeholder = hint;
     q.setAttribute("aria-label", hint);
 
-    var frag = document.createDocumentFragment();
-    items = rows.map(function (ex) {
+    var frag = document.createDocumentFragment(), tocFrag = document.createDocumentFragment(), used = {};
+    items = rows.map(function (ex, i) {
       var node = build(ex);
+      // 名前の一覧から飛ぶ先の名前。申込の番号から作る（番号がない・重なるときは並び順から）。
+      var anchor = ex.id > 0 && !used[ex.id] ? "e" + ex.id : "x" + i;
+      used[ex.id] = true;
+      node.id = anchor;
+      var line = tocItem(ex, anchor);
       frag.appendChild(node);
-      return { ex: ex, node: node };
+      tocFrag.appendChild(line);
+      return { ex: ex, node: node, toc: line };
     });
     list.textContent = "";
     list.appendChild(frag);
+    tocList.textContent = "";
+    tocList.appendChild(tocFrag);
 
     showStale(result);
     showMap();
     state.hidden = true;
     page.hidden = false;
     apply();
+
+    // 「…#e12」のように、1件を指したURLで開いたときは、その出展者へ飛ぶ。
+    if (/^#[ex][0-9]+$/.test(location.hash)) {
+      var target = document.getElementById(location.hash.slice(1));
+      if (target && !target.hidden) {
+        location.replace(location.hash);   // 一覧ができたあとで、もう一度その場所へ（マーカーも付く）
+        target.scrollIntoView();
+      }
+    }
   }
 
   /* ---------------------- 会場図 ----------------------
@@ -525,7 +566,9 @@
     var b = e.target.closest ? e.target.closest(".chip") : null;
     if (!b) return;
     var v = b.getAttribute("data-value"), at = pickedGenres.indexOf(v);
-    if (at === -1) pickedGenres.push(v); else pickedGenres.splice(at, 1);
+    if (!v) pickedGenres = [];               // 「すべて」
+    else if (at === -1) pickedGenres.push(v);
+    else pickedGenres.splice(at, 1);
     paintChips();
     apply();
     track("ExhibitorsFilter", { kind: "genre" });
@@ -538,10 +581,18 @@
   clear.addEventListener("click", clearFilter);
   $("clear2").addEventListener("click", clearFilter);
 
-  /* 1件ずつ中身を見せるので、一覧は長い。スマホでは、読み進めたあとに「探す」へ戻るボタンを出す
-     （広い画面では「探す」が横に付いてくるので出さない。出し分けは festa.css）。 */
+  /* 1件ずつ中身を見せるので、一覧は長い。読み進めたあとに、戻るボタンを出す。
+     - 名前の一覧を開いているときは「名前の一覧へ戻る」（名前を押して飛んだあと、次の名前を選べるように）。
+     - 閉じているときは「探すへ戻る」。広い画面では「探す」が横に付いてくるので、こちらは出さない
+       （出し分けは festa.css）。 */
   var back = $("back");
-  function placeBack() { back.hidden = page.hidden || $("filter").getBoundingClientRect().bottom > 0; }
+  function backTo() { return toc.open && !toc.hidden ? toc : $("filter"); }
+  function placeBack() {
+    var to = backTo(), toToc = to === toc;
+    back.hidden = page.hidden || to.getBoundingClientRect().bottom > 0;
+    back.textContent = toToc ? "名前の一覧へ戻る" : "探すへ戻る";
+    back.className = toToc ? "ex-back is-toc" : "ex-back";
+  }
   var waiting = false;
   window.addEventListener("scroll", function () {
     if (waiting) return;
@@ -549,9 +600,13 @@
     requestAnimationFrame(function () { waiting = false; placeBack(); });
   }, { passive: true });
   back.addEventListener("click", function () {
-    $("filter").scrollIntoView();
+    backTo().scrollIntoView();
     back.hidden = true;
     track("ExhibitorsBackToFilter");
+  });
+  toc.addEventListener("toggle", function () {
+    if (toc.open) track("ExhibitorsTocOpen");
+    placeBack();
   });
 
   // ?q=… が付いていたら、その言葉で探した状態で開く（SNSなどから特定の出展者へ案内するとき用）。
@@ -565,7 +620,9 @@
      探す機能を使った人         = ExhibitorsFilter（kind: search / category / genre / reserve）
      会場図を開いた人           = ExhibitorsMapOpen
      自己紹介を開いた人         = ExhibitorsIntroOpen
-     「探すへ戻る」を押した人   = ExhibitorsBackToFilter
+     名前の一覧を開いた人       = ExhibitorsTocOpen
+     名前の一覧から飛んだ人     = ExhibitorsTocJump（出展名は送らない）
+     戻るボタンを押した人       = ExhibitorsBackToFilter（探すへ戻る・名前の一覧へ戻る）
      出展者のリンクを押した人   = ExhibitorsOutbound（kind: Instagram など。出展名は送らない）
      診断へ進んだ人             = ExhibitorsDiagnosisClick（診断側の ShijinStart に entry=exhibitors が付く）
      フェスタのLINEへ進んだ人   = ExhibitorsLineClick ＋ 標準イベント Lead
@@ -591,6 +648,7 @@
       track("ExhibitorsOutbound", { kind: a.getAttribute("data-out") });
       return;
     }
+    if (tocList.contains(a)) { track("ExhibitorsTocJump"); return; }
     var kind = a.getAttribute("data-track");
     var pos = a.getAttribute("data-pos") || "";
     if (kind === "line") {
