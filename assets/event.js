@@ -8,6 +8,9 @@
      <span data-event="date"></span>      2027年2月23日（火・祝）
      <span data-event="time"></span>      10:30〜16:30
      <span data-event="monthDay"></span>  2月23日
+     <span data-event="year"></span>      2027年
+     <span data-event="md"></span>        2.23（大きく見せる日付）
+     <span data-event="wd"></span>        火・祝（設定のかっこの中をそのまま。計算で曜日を足さない）
      <span data-event="round"></span>     第7回
      <span data-event="place"></span>     東京都立産業貿易センター 台東館4階
      <span data-event="title"></span>     第7回 ぶち癒しフェスタin東京
@@ -71,6 +74,7 @@
     var date = parts[0] || "";
     var time = parts.slice(1).join(" ");
     var ymd = date.match(/(\d{4})年(\d{1,2})月(\d{1,2})日/);
+    var paren = date.match(/[（(]([^）)]+)[）)]/);
     var round = String(cfg.eventName || "").trim();
     var place = toHalfWidth(String(cfg.eventLocation || "")).replace(/[\s\u3000]+/g, " ").trim();
 
@@ -92,6 +96,9 @@
       date: date,
       time: time,
       monthDay: ymd ? (+ymd[2]) + "月" + (+ymd[3]) + "日" : "",
+      year: ymd ? ymd[1] + "年" : "",
+      md: ymd ? (+ymd[2]) + "." + (+ymd[3]) : "",
+      wd: paren ? paren[1] : "",
       place: place,
       title: (round ? round + " " : "") + "ぶち癒しフェスタin東京",
       isPast: isPast,

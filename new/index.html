@@ -12,7 +12,7 @@
   <meta property="og:url" content="https://buchiiyashifestatokyo.com/">
   <meta property="og:image" content="https://buchiiyashifestatokyo.com/assets/img/og.jpg">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="theme-color" content="#fff7ed">
+  <meta name="theme-color" content="#fffaf0">
   <link rel="icon" type="image/png" href="/apply/favicon.png">
   <!-- 下書きのあいだは検索に出さない。トップを差し替えるときに外す（new/README.md）。 -->
   <meta name="robots" content="noindex">
@@ -25,7 +25,9 @@
        このページに直接書かないもの（管理画面の設定 /apply/config.json から出す）
          開催回・日時・会場、出展者募集の状況（一番上の帯）
        このページに直接書いてあるもの（変えるときはここを直す）
-         ゲスト（/lp/ にも同じ内容がある）、講座、来場された方の声、よくある質問、主催
+         ゲスト（/lp/ にも同じ内容がある）、講座、来場された方の声、よくある質問、主催者の思い、主催
+       見た目は assets/festa.css（「手づくりのチラシ」）。スマホが基準で、広い画面では2段になる。
+       文章を大きく変えたら、書体を作り直す（new/README.md）。
        =================================================================== -->
 
   <!-- Meta Pixel（計測用）。ぶち癒しフェスタ共通ピクセル。ほかのページと同じID。 -->
@@ -54,7 +56,10 @@
     gtag('config', 'G-9CFKH2KCMY');
   </script>
 
-  <link rel="stylesheet" href="/assets/site.css">
+  <!-- 書体（丸ゴシック）は、このページに出る文字だけに絞ったものを同梱している。 -->
+  <link rel="preload" href="/assets/fonts/ZenMaruGothic-500.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/ZenMaruGothic-900.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/festa.css">
   <!-- 開催回・日時・会場は管理画面の設定から出す（このページには直接書かない）。 -->
   <script src="/assets/event.js"></script>
 </head>
@@ -68,88 +73,93 @@
 
 <div class="wrap">
 
-  <!-- ================= 1. 最初の画面 ================= -->
+  <!-- ================= 1. 最初の画面 =================
+       広い画面では、右に会場の写真が並ぶ（.hero-photo）。 -->
   <header class="hero">
-    <img class="hero-logo" src="/assets/img/logo.png" width="720" height="562" alt="">
-    <h1 class="hero-title"><span class="ev-live" data-event="round"></span> ぶち癒しフェスタin東京</h1>
-    <p class="hero-lead">占い・ヒーリング・ボディケアなど<br>150以上のブースが集まる癒しのイベント</p>
+    <div class="hero-main">
+      <div class="hero-top">
+        <h1 class="hero-title"><img src="/assets/img/logo.png" width="720" height="562" alt="ぶち癒しフェスタin東京"></h1>
+        <p class="badge"><b>入場<br>無料</b><span>出入り自由</span></p>
+      </div>
+      <p class="hero-lead">占い・ヒーリング・ボディケアなど<br><mark>150以上のブース</mark>が集まる<br class="sp-br">癒しのイベント</p>
 
-    <dl class="facts ev-live">
-      <div>
-        <dt>日時</dt>
-        <dd><strong data-event="date"></strong> <span data-event="time"></span></dd>
+      <!-- 大きな日付は設定から出す。日付が読めない書き方のときは、設定の文字をそのまま出す。 -->
+      <div class="when ev-live">
+        <p class="when-big" id="when-big" aria-hidden="true">
+          <span class="when-year"><span data-event="round"></span><br><span data-event="year"></span></span>
+          <span class="when-md" data-event="md"></span>
+          <span class="when-wd" id="when-wd"></span>
+        </p>
+        <p class="when-plain vh" id="when-plain"><span data-event="round"></span> <span data-event="date"></span></p>
+        <p class="when-time" data-event="time"></p>
+        <p class="place"><span class="tag">会場</span><span data-event="place"></span><small id="hero-access">浅草駅から徒歩約5分</small></p>
+        <p class="present">先着順来場者プレゼントあり</p>
       </div>
-      <div>
-        <dt>会場</dt>
-        <dd>
-          <span data-event="place"></span>
-          <small id="hero-access">浅草駅から徒歩約5分</small>
-        </dd>
-      </div>
-      <div>
-        <dt>入場</dt>
-        <dd>無料・出入り自由<br>先着順来場者プレゼントあり</dd>
-      </div>
-    </dl>
-    <p class="hero-note ev-fallback">日時と会場は、公式LINEでお知らせしています。</p>
-    <p class="hero-note ev-past">この回は終了しました。<br>次回の日程は公式LINEでお知らせします。</p>
+      <p class="hero-note ev-fallback">日時と会場は、公式LINEでお知らせしています。</p>
+      <p class="hero-note ev-past">この回は終了しました。<br>次回の日程は公式LINEでお知らせします。</p>
 
-    <a class="btn ev-upcoming" href="/shijin/?from=top" data-track="diagnosis" data-pos="hero">
-      四神診断をしてみる
-      <small>7問・1分ほど。届く画像が当日のクーポンになります</small>
-    </a>
-    <a class="btn ev-past" href="https://lin.ee/zbT55QS" target="_blank" rel="noopener" data-track="line" data-pos="hero_past">
-      公式LINEで次回のお知らせを受け取る
-    </a>
+      <a class="btn ev-upcoming" href="/shijin/?from=top" data-track="diagnosis" data-pos="hero">
+        四神診断をしてみる
+        <small>7問・1分ほど。届く画像が当日のクーポンになります</small>
+      </a>
+      <a class="btn ev-past" href="https://lin.ee/zbT55QS" target="_blank" rel="noopener" data-track="line" data-pos="hero_past">
+        公式LINEで次回のお知らせを受け取る
+      </a>
+    </div>
+    <figure class="hero-photo print pc-only">
+      <img src="/assets/img/venue.jpg" width="1000" height="750" alt="ブースが並ぶ会場の様子" loading="lazy">
+    </figure>
   </header>
 
   <main>
+
     <!-- ================= 2. どんなイベントか ================= -->
     <section class="block">
-      <h2 class="block-title">どんなイベント？</h2>
-      <div class="text">
-        <p>入場無料。元気がコンセプトの癒しイベント。</p>
-        <p>占い・リーディング・ヒーリング・整体・マッサージ・アロマから、パワーストーンやハンドメイド作品の販売まで。イベント価格で体験できます。</p>
-        <p>山口を拠点に、10年続くフェスタです。</p>
+      <h2 class="h2"><span>どんなイベント？</span></h2>
+      <div class="about-body">
+        <div class="text">
+          <p>入場無料。元気がコンセプトの癒しイベント。</p>
+          <p>占い・リーディング・ヒーリング・整体・マッサージ・アロマから、パワーストーンやハンドメイド作品の販売まで。イベント価格で体験できます。</p>
+          <p>山口を拠点に、10年続くフェスタです。</p>
+          <!-- 出展者紹介のページができたら、この1行をそのページへのリンクに替える。 -->
+          <p class="note ev-upcoming">出展者の紹介は、準備ができ次第このページに載せます。</p>
+        </div>
+        <div class="about-photos">
+          <!-- 広い画面では、この写真は最初の画面の右に出ているので、ここでは出さない。 -->
+          <figure class="print sp-only">
+            <img src="/assets/img/venue.jpg" width="1000" height="750" alt="ブースが並ぶ会場の様子" loading="lazy">
+          </figure>
+          <div class="photos2">
+            <img class="print" src="/assets/img/scene-reading.jpg" width="600" height="400" alt="ブースで話をしている様子" loading="lazy">
+            <img class="print" src="/assets/img/scene-bodycare.jpg" width="600" height="400" alt="ボディケアのブースの様子" loading="lazy">
+          </div>
+        </div>
       </div>
-      <figure class="photo">
-        <img src="/assets/img/venue.jpg" width="1000" height="750" alt="ブースが並ぶ会場の様子" loading="lazy">
-      </figure>
-      <div class="photos2">
-        <img src="/assets/img/scene-reading.jpg" width="600" height="400" alt="ブースで話をしている様子" loading="lazy">
-        <img src="/assets/img/scene-bodycare.jpg" width="600" height="400" alt="ボディケアのブースの様子" loading="lazy">
-      </div>
-      <!-- 出展者紹介のページができたら、この1行をそのページへのリンクに替える。 -->
-      <p class="note ev-upcoming">出展者の紹介は、準備ができ次第このページに載せます。</p>
     </section>
 
     <!-- ================= 3. ゲスト =================
          /lp/ にも同じ3人がいる。ゲストを変えるときは両方を直す。 -->
     <section class="block ev-upcoming">
-      <h2 class="block-title">スペシャルゲスト</h2>
-      <div class="guest-others">
-
+      <h2 class="h2"><span>スペシャルゲスト</span></h2>
+      <div class="cards">
         <article class="guest">
           <img class="guest-photo" src="/assets/img/guest-yagyu-s.jpg" width="240" height="240" alt="柳生忠司さん" loading="lazy">
           <h3 class="guest-name">柳生忠司<small>さん</small></h3>
           <p class="guest-title">霊能力者／YouTube「プロ霊能力者チャンネル」</p>
           <p class="guest-short">除霊・浄化の動画で親しまれている霊能力者。当日は、かんめいさんとの講演会に登壇されます。</p>
         </article>
-
         <article class="guest">
           <img class="guest-photo" src="/assets/img/guest-takako-s.jpg" width="240" height="240" alt="TAKAKOさん" loading="lazy">
           <h3 class="guest-name">TAKAKO<small>さん</small></h3>
           <p class="guest-title">龍神アーティスト／ビューティクリエイター</p>
           <p class="guest-short">世界平和を祈る「TAKAKO龍神アート」を発信されています。</p>
         </article>
-
         <article class="guest">
           <img class="guest-photo" src="/assets/img/guest-apollon-s.jpg" width="240" height="240" alt="アポロン山崎さん" loading="lazy">
           <h3 class="guest-name">アポロン山崎<small>さん</small></h3>
           <p class="guest-title">吉本興業所属の占い芸人</p>
           <p class="guest-short">テレビ・ラジオ・雑誌に出演。鑑定人数は8万人以上。</p>
         </article>
-
       </div>
     </section>
 
@@ -169,73 +179,84 @@
       </a>
     </section>
 
-    <!-- ================= 5. 講座 =================
-         1講座につき1行。data-until の日（日本時間）を過ぎた行は自動で消え、
-         全部消えたらこの欄ごと出なくなる。詳しい内容は講座のページができたらそこへ移す。 -->
-    <section class="block" id="courses">
-      <h2 class="block-title">講座のご案内</h2>
-      <ul class="rows">
-        <li data-until="2027-02-21">
-          <span class="when">2027年2月21日（日）横浜</span>
-          魂を磨く糸魚川翡翠講座
-          <small>満枠・キャンセル待ち受付中</small>
-        </li>
-        <li data-until="2027-02-22">
-          <span class="when">2027年2月22日（月）横浜</span>
-          超！マイナスエナジープロテクト講座
-          <small>講師：かんめいさん</small>
-        </li>
-      </ul>
-      <p class="note">お申し込み・お問い合わせは、<a href="https://lin.ee/w1KVIjM" target="_blank" rel="noopener" data-track="line" data-pos="courses">公式LINE</a>から。</p>
-    </section>
+    <!-- 広い画面では、講座とアクセスが横に並ぶ。片方が消えたら、残りが全幅になる。 -->
+    <div class="duo">
 
-    <!-- ================= 6. アクセス =================
-         住所と最寄り駅は台東館のもの。設定の会場が台東館でなくなったら、この欄は出さない。 -->
-    <section class="block ev-live" id="access">
-      <h2 class="block-title">アクセス</h2>
-      <dl class="facts">
-        <div>
-          <dt>会場</dt>
-          <dd>
-            <span data-event="place"></span>
-            <small>〒111-0033 東京都台東区花川戸2-6-5</small>
-          </dd>
-        </div>
-        <div>
-          <dt>電車</dt>
-          <dd>
-            銀座線 浅草駅 7番出口から徒歩約5分
-            <small>都営浅草線 浅草駅 A5番出口から徒歩約8分</small>
-          </dd>
-        </div>
-      </dl>
-      <a class="btn btn-sub" target="_blank" rel="noopener" data-track="map"
-         href="https://www.google.com/maps/search/?api=1&query=%E6%9D%B1%E4%BA%AC%E9%83%BD%E7%AB%8B%E7%94%A3%E6%A5%AD%E8%B2%BF%E6%98%93%E3%82%BB%E3%83%B3%E3%82%BF%E3%83%BC%E5%8F%B0%E6%9D%B1%E9%A4%A8">
-        Googleマップで開く
-      </a>
-    </section>
+      <!-- ================= 5. 講座 =================
+           1講座につき1行。data-until の日（日本時間）を過ぎた行は自動で消え、
+           全部消えたらこの欄ごと出なくなる。詳しい内容は講座のページができたらそこへ移す。 -->
+      <section class="block" id="courses">
+        <h2 class="h2"><span>講座のご案内</span></h2>
+        <ul class="rows">
+          <li data-until="2027-02-21">
+            <span class="when-line">2027年2月21日（日）横浜</span>
+            <b>魂を磨く糸魚川翡翠講座</b>
+            <small>満枠・キャンセル待ち受付中</small>
+          </li>
+          <li data-until="2027-02-22">
+            <span class="when-line">2027年2月22日（月）横浜</span>
+            <b>超！マイナスエナジープロテクト講座</b>
+            <small>講師：かんめいさん</small>
+          </li>
+        </ul>
+        <p class="note">お申し込み・お問い合わせは、<a href="https://lin.ee/w1KVIjM" target="_blank" rel="noopener" data-track="line" data-pos="courses">公式LINE</a>から。</p>
+      </section>
+
+      <!-- ================= 6. アクセス =================
+           住所と最寄り駅は台東館のもの。設定の会場が台東館でなくなったら、この欄は出さない。 -->
+      <section class="block ev-live" id="access">
+        <h2 class="h2"><span>アクセス</span></h2>
+        <dl class="rows">
+          <div>
+            <dt><span class="tag">日時</span></dt>
+            <dd><span data-event="date"></span> <span data-event="time"></span></dd>
+          </div>
+          <div>
+            <dt><span class="tag">会場</span></dt>
+            <dd>
+              <span data-event="place"></span>
+              <small>〒111-0033 東京都台東区花川戸2-6-5</small>
+            </dd>
+          </div>
+          <div>
+            <dt><span class="tag">電車</span></dt>
+            <dd>
+              銀座線 浅草駅 7番出口から徒歩約5分
+              <small>都営浅草線 浅草駅 A5番出口から徒歩約8分</small>
+            </dd>
+          </div>
+        </dl>
+        <a class="btn btn-sub" target="_blank" rel="noopener" data-track="map"
+           href="https://www.google.com/maps/search/?api=1&query=%E6%9D%B1%E4%BA%AC%E9%83%BD%E7%AB%8B%E7%94%A3%E6%A5%AD%E8%B2%BF%E6%98%93%E3%82%BB%E3%83%B3%E3%82%BF%E3%83%BC%E5%8F%B0%E6%9D%B1%E9%A4%A8">
+          Googleマップで開く
+        </a>
+      </section>
+
+    </div>
 
     <!-- ================= 7. 来場された方の声 =================
          来場者アンケートの原文。掲載してよいかは持ち主に確認中（new/README.md）。 -->
     <section class="block">
-      <h2 class="block-title">来場された方の声</h2>
-      <blockquote class="voice">
-        今回初めて伺いました。1人で行っても大丈夫な雰囲気と出展者様の多さ、その中で素敵な出会いもあり、とても楽しい時間を過ごすことができました。
-        <cite>第6回 来場者アンケートより</cite>
-      </blockquote>
-      <blockquote class="voice">
-        軽い気持ちで参加させていただきましたが、皆さん優しく背中を押してくれる言葉をかけていただき、気がつけば、いろいろ話していて、心が軽くなり、頑張ろう！と思えました。
-        <cite>第6回 来場者アンケートより</cite>
-      </blockquote>
-      <blockquote class="voice">
-        今回初めて行きました。どこを回ればいいのかさっぱり分からない中、２つのブースを体験してみましたがとても温かく接して頂いて楽しく過ごせました。
-        <cite>第6回 来場者アンケートより</cite>
-      </blockquote>
+      <h2 class="h2"><span>来場された方の声</span></h2>
+      <div class="voices">
+        <blockquote class="voice">
+          今回初めて伺いました。1人で行っても大丈夫な雰囲気と出展者様の多さ、その中で素敵な出会いもあり、とても楽しい時間を過ごすことができました。
+          <cite>第6回 来場者アンケートより</cite>
+        </blockquote>
+        <blockquote class="voice">
+          軽い気持ちで参加させていただきましたが、皆さん優しく背中を押してくれる言葉をかけていただき、気がつけば、いろいろ話していて、心が軽くなり、頑張ろう！と思えました。
+          <cite>第6回 来場者アンケートより</cite>
+        </blockquote>
+        <blockquote class="voice">
+          今回初めて行きました。どこを回ればいいのかさっぱり分からない中、２つのブースを体験してみましたがとても温かく接して頂いて楽しく過ごせました。
+          <cite>第6回 来場者アンケートより</cite>
+        </blockquote>
+      </div>
     </section>
 
     <!-- ================= 8. よくある質問 ================= -->
     <section class="block">
-      <h2 class="block-title">よくある質問</h2>
+      <h2 class="h2"><span>よくある質問</span></h2>
       <dl class="qa">
         <div>
           <dt>入場料はいくらですか？</dt>
@@ -256,34 +277,51 @@
       </dl>
     </section>
 
-    <!-- ================= 9. 主催 ================= -->
+    <!-- ================= 9. 主催者の思い・主催 =================
+         「主催者の思い」は、Googleサイトのホームにあったミシェルさんの文章を、そのまま載せている。
+         言い回しを直すときは、ご本人の言葉のまま差し替える。 -->
     <section class="block">
-      <h2 class="block-title">主催</h2>
-      <div class="guest-others">
-        <article class="guest">
-          <img class="guest-photo" src="/assets/img/organizer-kanmei.jpg" width="240" height="240" alt="井上かんめい" loading="lazy">
-          <h3 class="guest-name">井上かんめい</h3>
-          <p class="guest-title">アーキエンジェルハピネス協会 顧問</p>
-          <p class="guest-short">霊視鑑定士。フェロモンアップヒーリング®開発者。</p>
-        </article>
-        <article class="guest">
-          <img class="guest-photo" src="/assets/img/organizer-michelle.jpg" width="240" height="240" alt="マリアンヌ＊ミシェル" loading="lazy">
-          <h3 class="guest-name">マリアンヌ＊ミシェル</h3>
-          <p class="guest-title">アーキエンジェルハピネス協会 代表</p>
-          <p class="guest-short">巫女セラピスト。株式会社Kヒーリング代表取締役社長。</p>
-        </article>
+      <h2 class="h2"><span>主催者の思い</span></h2>
+      <div class="host">
+        <blockquote class="voice message">
+          <p>こんにちは。ミシェルです。</p>
+          <p>わたしたち一人ひとりが持つ<span class="nb">「創造の力」。</span><br>それは、人生を“思い通り”に動かすために生まれながらに授かった、神聖なギフトです。</p>
+          <p>このイベントは、そのギフトを思い出し、“自分の人生の道を創る”ための場として生まれました。</p>
+          <p>新しい可能性の扉を開きに来てください。</p>
+          <cite>主催　マリアンヌ＊ミシェル</cite>
+        </blockquote>
+        <div class="host-people">
+          <div class="cards">
+            <article class="guest">
+              <img class="guest-photo" src="/assets/img/organizer-michelle.jpg" width="240" height="240" alt="マリアンヌ＊ミシェル" loading="lazy">
+              <h3 class="guest-name">マリアンヌ＊ミシェル</h3>
+              <p class="guest-title">アーキエンジェルハピネス協会 代表</p>
+              <p class="guest-short">巫女セラピスト。株式会社Kヒーリング代表取締役社長。</p>
+            </article>
+            <article class="guest">
+              <img class="guest-photo" src="/assets/img/organizer-kanmei.jpg" width="240" height="240" alt="井上かんめい" loading="lazy">
+              <h3 class="guest-name">井上かんめい</h3>
+              <p class="guest-title">アーキエンジェルハピネス協会 顧問</p>
+              <p class="guest-short">霊視鑑定士。フェロモンアップヒーリング®開発者。</p>
+            </article>
+          </div>
+          <dl class="credits">
+            <dt>ぶち癒しフェスタin東京実行委員会</dt>
+            <dd>カラフルセラピストかず／龍吟コンダクター 岩戸 光／こころと身体を癒やす人 あこ／ばやし｜一歩踏み出す、声で才能診断</dd>
+            <dt>協賛</dt>
+            <dd>株式会社HAA</dd>
+          </dl>
+        </div>
       </div>
-      <dl class="credits">
-        <dt>ぶち癒しフェスタin東京実行委員会</dt>
-        <dd>カラフルセラピストかず／龍吟コンダクター 岩戸 光／こころと身体を癒やす人 あこ／ばやし｜一歩踏み出す、声で才能診断</dd>
-        <dt>協賛</dt>
-        <dd>株式会社HAA</dd>
-      </dl>
     </section>
+
   </main>
 
-  <!-- ================= 10. 一番下 ================= -->
-  <footer class="foot">
+</div>
+
+<!-- ================= 10. 一番下 ================= -->
+<footer class="foot">
+  <div class="wrap">
     <p class="foot-links">
       <a href="https://lin.ee/43uE1gC" target="_blank" rel="noopener" data-track="line" data-pos="contact">お問い合わせ（公式LINE）</a>
       <a href="https://www.instagram.com/buchi2024iyashifesta.in.tokyo" target="_blank" rel="noopener">Instagram</a>
@@ -292,9 +330,8 @@
     </p>
     ぶち癒しフェスタin東京<br>
     主催：アーキエンジェルハピネス協会
-  </footer>
-
-</div>
+  </div>
+</footer>
 
 <script>
 (function () {
@@ -335,13 +372,13 @@
   function showBand(ev, status) {
     // スマホで1行に収まる長さにしておく。
     var text = {
-      open: "<b>" + ev.round + " 出展者を募集しています</b>",
-      waitlist: "<b>" + ev.round + " 出展募集は満枠</b>（キャンセル待ち受付中）",
-      full: "<b>" + ev.round + " 出展募集は満枠になりました</b>"
+      open: ev.round + " 出展者を募集しています",
+      waitlist: ev.round + " 出展募集は満枠（キャンセル待ち受付中）",
+      full: ev.round + " 出展募集は満枠になりました"
     }[status];
     if (!text) return;  // 受付開始前・終了後は出さない
     var band = document.getElementById("band");
-    band.innerHTML = text + " ›";
+    band.textContent = text + " ›";
     band.hidden = false;
   }
 
@@ -383,8 +420,22 @@
     document.head.appendChild(s);
   }
 
+  /* ---------------------- 大きな日付 ----------------------
+     「2.23」と曜日の丸は、設定の日付が「2027年2月23日（火・祝）」の形で読めたときだけ出す。
+     読めないときは、設定の文字をそのまま出す。曜日は設定のかっこの中をそのまま使う。 */
+  function showWhen(ev) {
+    var plain = document.getElementById("when-plain");
+    if (!ev.md) {
+      document.getElementById("when-big").hidden = true;
+      plain.classList.remove("vh");
+      return;
+    }
+    document.getElementById("when-wd").textContent = ev.wd.split("・").join("\n");
+  }
+
   window.buchiEvent.then(function (ev) {
     if (!ev) return;
+    showWhen(ev);
     // 住所と最寄り駅は台東館のもの。会場が変わったら、古い案内を出さない。
     var isTaito = ev.place.indexOf("台東館") !== -1;
     if (!isTaito) {
