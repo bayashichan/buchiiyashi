@@ -1,6 +1,6 @@
 /* =====================================================================
    ぶち癒しフェスタ 公開ページの見た目「手づくりのチラシ」
-   （トップの下書き /new/ と、ゲストLP /lp/ が使う。四神診断 /shijin/ は別の見た目）
+   （トップの下書き /new/、ゲストLP /lp/、出展者紹介 /exhibitors/ が使う。四神診断 /shijin/ は別の見た目）
 
    決まりごと
    - 色は4つだけ：生成り（地）、黄、赤、紺。グラデーションやぼかした影は使わない。
@@ -605,4 +605,187 @@ mark, .h2 span {
   .when-big { min-height: 60px; }
   .when-md { font-size: 64px; }
   .hero .btn { margin-top: 10px; padding: 10px 16px 9px; }
+}
+
+/* =====================================================================
+   出展者紹介（/exhibitors/）で使うもの
+   仕事は1つ：来る前に、見てもらいたい出展者を見つけられること。
+   - 最初の画面で目が止まる場所は「探す」の囲み1つ。
+   - 168件ほど並ぶので、1件ずつ囲まない。点線で区切った行にして、押すと中が開く。
+   - 出展者が書いた文章（名前・ひとこと・メニュー・自己紹介）は、端末の書体で出す。
+     同梱の丸ゴシックはページの文字だけに絞ってあり、出展者の文章の漢字は入っていない。
+     混ぜると1文の中で字の形が変わるので、出展者の文章はまるごと端末の書体にする。
+   ===================================================================== */
+
+/* 一番上：ロゴ（印）と活字のイベント名。トップへ戻るリンクを兼ねる。 */
+.site-head { padding-top: 14px; }
+.site-home { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; }
+.site-logo { width: 56px; flex: none; }
+.site-name { font-size: 19px; font-weight: 900; line-height: 1.3; white-space: nowrap; }
+.site-name small { font-size: 0.62em; font-weight: 900; margin-left: 0.35em; }
+
+.ex-title { font-size: 31px; font-weight: 900; line-height: 1.35; margin-top: 12px; }
+.ex-title mark { padding: 0 4px; }
+.ex-round { display: block; font-size: 14px; line-height: 1.5; color: var(--aka); }
+.ex-round:empty { display: none; }
+.ex-event { font-size: 13.5px; line-height: 1.7; margin-top: 6px; }
+.ex-event [data-event="place"] { word-break: keep-all; overflow-wrap: anywhere; }
+
+/* 探す：名前・メニューの言葉、事前予約できるか、相談したいこと */
+.ex-filter {
+  margin-top: 14px;
+  padding: 12px;
+  background: var(--white);
+  border: 3px solid var(--kon);
+  border-radius: 14px;
+}
+.ex-q, .ex-genre {
+  display: block;
+  width: 100%;
+  margin: 0;
+  border: 2px solid var(--kon);
+  border-radius: 10px;
+  background-color: var(--cream);
+  color: var(--kon);
+  font: inherit;
+  font-size: 16px;      /* 16px未満にすると、iPhoneで入力のたびに画面が拡大される */
+  line-height: 1.4;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.ex-q { height: 48px; padding: 0 12px; }
+.ex-q::placeholder { color: var(--muted); opacity: 1; }
+.ex-q:focus-visible, .ex-genre:focus-visible { outline: 3px solid var(--ki); outline-offset: 1px; }
+.ex-genre {
+  height: 46px;
+  margin-top: 8px;
+  padding: 0 34px 0 12px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%231f2a44' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 12px 8px;
+}
+/* 事前予約できる出展者だけにする。四角に印が付く。 */
+.ex-check { display: flex; align-items: center; gap: 10px; margin-top: 8px; min-height: 44px; font-size: 15.5px; font-weight: 900; line-height: 1.5; cursor: pointer; }
+.ex-check input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.ex-check span::before {
+  content: "";
+  display: inline-block;
+  width: 24px;
+  height: 24px;
+  margin-right: 10px;
+  border: 2px solid var(--kon);
+  border-radius: 6px;
+  background: var(--cream);
+  vertical-align: -6px;
+}
+.ex-check input:checked + span::before {
+  background: var(--aka) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 5' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
+}
+.ex-check input:focus-visible + span::before { outline: 3px solid var(--ki); outline-offset: 2px; }
+
+.ex-count { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin-top: 14px; font-size: 14px; font-weight: 900; line-height: 1.6; }
+.ex-clear { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 13.5px; font-weight: 500; text-decoration: underline; cursor: pointer; }
+.ex-stale { font-size: 12.5px; line-height: 1.6; color: var(--muted); margin-top: 4px; }
+
+/* 一覧：点線で区切った行。押すと中が開く。 */
+.ex-list { margin-top: 8px; border-top: 2px dashed var(--dash); }
+.ex { border-bottom: 2px dashed var(--dash); }
+.ex > summary { display: block; position: relative; padding: 12px 42px 11px 0; cursor: pointer; list-style: none; }
+.ex > summary::-webkit-details-marker { display: none; }
+.ex > summary::after {
+  content: "＋";
+  position: absolute;
+  right: 2px;
+  top: 13px;
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--kon);
+  border-radius: 50%;
+  background: var(--white);
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 24px;
+  text-align: center;
+}
+.ex[open] > summary::after { content: "－"; background: var(--ki); }
+.ex > summary:focus-visible { outline: 3px solid var(--kon); outline-offset: 2px; }
+.ex-name, .ex-pr, .ex-dl dd.ex-user {
+  font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif;
+  overflow-wrap: anywhere;
+}
+.ex-name { display: block; font-size: 17px; font-weight: 700; line-height: 1.5; }
+.ex-pr { display: block; font-size: 14px; line-height: 1.65; margin-top: 1px; }
+.ex-tags { display: block; margin-top: 5px; line-height: 1.4; }
+.ex-tags .tag { vertical-align: 0; }
+.tag.tag-aka { background: var(--aka); }
+
+.ex-body { padding: 2px 0 18px; }
+.ex-dl > div + div { margin-top: 12px; }
+.ex-dl dt { font-size: 12px; font-weight: 900; line-height: 1.6; color: var(--aka); }
+.ex-dl dd { margin: 0; font-size: 14.5px; line-height: 1.8; }
+.ex-dl dd.ex-user { white-space: pre-line; }
+.ex-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; padding: 0; list-style: none; }
+.ex-links a {
+  display: inline-block;
+  padding: 8px 14px 7px;
+  background: var(--white);
+  border: 2px solid var(--kon);
+  border-radius: 999px;
+  box-shadow: 2px 2px 0 var(--kon);
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1.5;
+  text-decoration: none;
+}
+.ex-links a::after { content: " ›"; }
+.ex-links a:active { transform: translate(2px, 2px); box-shadow: none; }
+
+/* 一覧の代わりに出す案内（読み込み中・準備中・読み込めなかった・見つからなかった） */
+.ex-state, .ex-empty { margin-top: 18px; padding: 18px 16px; background: var(--white); border: 3px solid var(--kon); border-radius: 14px; font-size: 15px; line-height: 1.8; }
+.ex-state b, .ex-empty b { display: block; font-size: 17px; }
+.ex-state .btn, .ex-empty .btn { margin-top: 14px; }
+.ex-state.is-loading { background: none; border: 0; padding: 18px 0; color: var(--muted); }
+
+/* 背の低い画面（小さな端末、アプリ内ブラウザ）では、上を詰めて一覧を早く見せる。 */
+@media (max-height: 700px) and (max-width: 899px) {
+  .site-head { padding-top: 10px; }
+  .site-logo { width: 46px; }
+  .site-name { font-size: 17px; }
+  .ex-title { font-size: 27px; margin-top: 8px; }
+  .ex-round { font-size: 13px; }
+  .ex-event { font-size: 13px; line-height: 1.6; margin-top: 4px; }
+  .ex-filter { margin-top: 10px; padding: 10px; }
+  .ex-q, .ex-genre { height: 44px; }
+  .ex-genre { margin-top: 6px; }
+  .ex-check { margin-top: 4px; min-height: 40px; }
+  .ex-count { margin-top: 10px; }
+}
+
+@media (min-width: 900px) {
+  .site-head { padding-top: 22px; }
+  .site-logo { width: 68px; }
+  .site-name { font-size: 23px; }
+  .ex-title { font-size: 44px; margin-top: 18px; }
+  .ex-round { font-size: 16px; }
+  .ex-event { font-size: 15.5px; }
+
+  /* 左に「探す」を置いたまま、右の一覧を読む。
+     一覧は1列のまま（2列に並べると、1件を開いたときに隣が大きく空く）。 */
+  .ex-page { display: grid; grid-template-columns: 320px minmax(0, 680px); column-gap: 64px; align-items: start; margin-top: 28px; }
+  .ex-side { position: sticky; top: 20px; }
+  .ex-filter { margin-top: 0; padding: 16px; }
+  .ex-count { font-size: 15px; }
+  .ex-list { margin-top: 0; }
+  .ex > summary { padding: 14px 48px 13px 0; }
+  .ex > summary::after { top: 16px; }
+  .ex-name { font-size: 19px; }
+  .ex-pr { font-size: 15px; }
+  .ex-body { padding-bottom: 22px; }
+  .ex-dl dt { font-size: 13px; }
+  .ex-dl dd { font-size: 15.5px; }
+  .ex-links a { font-size: 15px; padding: 9px 18px 8px; }
+  .ex-state, .ex-empty { font-size: 16px; padding: 24px 26px; max-width: 640px; }
+  .ex-empty { margin-top: 0; }
+  .ex-state .btn, .ex-empty .btn { max-width: 360px; }
 }
