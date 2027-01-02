@@ -8,7 +8,9 @@
    - 出展者が書いた文字は、必ず textContent で入れる（HTMLとして解釈させない）。
    - リンクは http / https で始まるものだけを出す。書き方が崩れていて行き先が
      はっきりしないものは出さない（推測でつながない）。
-   - 氏名・メール・電話・住所・申込時の写真は、もとのデータに入っていない。項目を足さない。
+   - 氏名・メール・電話・住所は、もとのデータに入っていない。項目を足さない。
+   - 写真は、Workerが公開用に写したもの（photo）だけを出す（worker/src/exhibitor-photos.js）。
+     申込時に保存した写真そのもののURLは使わない（Driveのファイル名が氏名なので、URLから氏名が分かる）。
    - 計測には出展名を送らない（押した場所の種類だけ）。
    ===================================================================== */
 (function () {
@@ -48,6 +50,10 @@
   /* http:// を書き忘れたURLを直すのは、行き先が上の一覧にあるか、よくある末尾のときだけ。
      「name.salon」のようなSNSのIDを、サイトのURLと取り違えないため。 */
   var COMMON_TLD = /\.(com|jp|net|org|info|me|ee|link|in|site|shop|biz|online|tokyo|co)$/;
+
+  /* 写真を読んでよい置き場所（Workerが公開用の写しを置くR2。worker/wrangler.toml の R2_PUBLIC_URL）。
+     ここにないURLが届いても、写真として出さない。置き場所を替えたら、ここも替える。 */
+  var PHOTO_HOSTS = ["pub-66037ae487194387bd8941466131ce7c.r2.dev"];
 
   function $(id) { return document.getElementById(id); }
   var page = $("page"), list = $("list"), state = $("state"), empty = $("empty");
@@ -133,6 +139,18 @@
     return out;
   }
 
+  /* ---------------------- 写真 ---------------------- */
+  // 公開用の写真のURL。https で、決めた置き場所のものだけを通す。
+  function cleanPhoto(raw) {
+    var s = String(raw === undefined || raw === null ? "" : raw).trim();
+    if (!s) return "";
+    var url;
+    try { url = new URL(s); } catch (e) { return ""; }
+    if (url.protocol !== "https:" || url.username || url.password) return "";
+    if (PHOTO_HOSTS.indexOf(url.hostname.toLowerCase()) === -1) return "";
+    return url.href;
+  }
+
   /* ---------------------- 並び順 ----------------------
      席番号が入っている出展者は席番号の順。入っていないあいだは、日ごとに変わる順にする
      （申込順のままだと、いつも同じ出展者が一番下になるため）。同じ日のうちは同じ順で出る。 */
@@ -174,6 +192,7 @@
         genres: splitGenres(row.specialtyGenres),
         reserve: tidy(row.advanceReservation),
         links: cleanLinks(row.snsLinks),
+        photo: cleanPhoto(row.photo),
         seats: tidy(row.seatNumber) ? [tidy(row.seatNumber)] : []
       };
       // 2ブース分などで、同じ内容の申込が2件あるときは1件にまとめる（席番号は両方出す）。
@@ -181,6 +200,7 @@
       var same = byKey[key];
       if (same) {
         ex.seats.forEach(function (s) { if (same.seats.indexOf(s) === -1) same.seats.push(s); });
+        if (!same.photo) same.photo = ex.photo;
         ex.links.forEach(function (l) {
           if (!same.links.some(function (x) { return x.href === l.href; })) same.links.push(l);
         });
@@ -201,45 +221,48 @@
     return seated.concat(rest);
   }
 
-  /* ---------------------- 1件を作る ---------------------- */
-  function addRow(dl, label, text, isUserText) {
-    if (!text) return null;
-    var row = el("div");
-    row.appendChild(el("dt", "", label));
-    var dd = el("dd", isUserText ? "ex-user" : "", text);
-    row.appendChild(dd);
-    dl.appendChild(row);
-    return dd;
+  /* ---------------------- 1件を作る ----------------------
+     写真・名前・一言PR・メニュー・リンクは、押さなくても見える。
+     長くなる自己紹介だけ、押して開く。 */
+  function block(label, text) {
+    var div = el("div", "ex-block");
+    div.appendChild(el("h3", "ex-label", label));
+    div.appendChild(el("p", "ex-user", text));
+    return div;
   }
 
   function build(ex) {
-    var d = el("details", "ex");
-    var s = el("summary");
-    s.appendChild(el("span", "ex-name", ex.name));
-    if (ex.pr) s.appendChild(el("span", "ex-pr", ex.pr));
-    if (ex.canReserve || ex.seats.length) {
-      var tags = el("span", "ex-tags");
-      if (ex.seats.length) tags.appendChild(el("span", "tag", "席 " + ex.seats.join("・")));
-      if (ex.canReserve) tags.appendChild(el("span", "tag tag-aka", "事前予約できます"));
-      s.appendChild(tags);
-    }
-    d.appendChild(s);
+    var art = el("article", "ex");
 
-    var body = el("div", "ex-body");
-    var dl = el("dl", "ex-dl");
-    addRow(dl, "メニュー", ex.menu, true);
-    addRow(dl, "自己紹介", ex.intro, true);
-    addRow(dl, "相談できること", ex.genres.join("／"));
-    if (ex.canReserve) {
-      addRow(dl, "事前予約", ex.links.length
-        ? "できます。下のリンクから、出展者へ直接お問い合わせください。"
-        : "できます。");
-    } else if (ex.reserve === "不可") {
-      addRow(dl, "事前予約", "当日受付のみです。");
+    var head = el("div", "ex-head");
+    if (ex.photo) {
+      var img = el("img", "ex-photo");
+      img.alt = "";              // 名前はすぐ横に書いてある
+      img.width = 320;
+      img.height = 320;
+      img.loading = "lazy";
+      img.decoding = "async";
+      img.referrerPolicy = "no-referrer";
+      // 読み込めなかった写真は、枠ごと外す（「画像なし」の絵は出さない）。
+      img.addEventListener("error", function () { if (img.parentNode) img.parentNode.removeChild(img); });
+      img.src = ex.photo;
+      head.appendChild(img);
     }
+    var text = el("div", "ex-head-text");
+    var tags = el("p", "ex-tags");
+    if (ex.seats.length) tags.appendChild(el("span", "tag", "席 " + ex.seats.join("・")));
+    if (ex.canReserve) tags.appendChild(el("span", "tag tag-aka", "事前予約できます"));
+    else if (ex.reserve === "不可") tags.appendChild(el("span", "tag tag-line", "当日受付のみ"));
+    if (tags.firstChild) text.appendChild(tags);
+    text.appendChild(el("h2", "ex-name", ex.name));
+    if (ex.pr) text.appendChild(el("p", "ex-pr", ex.pr));
+    head.appendChild(text);
+    art.appendChild(head);
+
+    if (ex.menu) art.appendChild(block("メニュー", ex.menu));
+
     if (ex.links.length) {
-      var dd = addRow(dl, "リンク", " ");
-      dd.textContent = "";
+      if (ex.canReserve) art.appendChild(el("p", "ex-note", "事前予約は、下のリンクから出展者へ直接お問い合わせください。"));
       var ul = el("ul", "ex-links");
       ex.links.forEach(function (link) {
         var li = el("li");
@@ -251,11 +274,22 @@
         li.appendChild(a);
         ul.appendChild(li);
       });
-      dd.appendChild(ul);
+      art.appendChild(ul);
     }
-    body.appendChild(dl);
-    d.appendChild(body);
-    return d;
+
+    if (ex.intro || ex.genres.length) {
+      var more = el("details", "ex-more");
+      more.appendChild(el("summary", "", ex.intro ? "自己紹介を読む" : "相談できることを見る"));
+      if (ex.intro) more.appendChild(el("p", "ex-user", ex.intro));
+      if (ex.genres.length) {
+        var g = el("p", "ex-genres");
+        g.appendChild(el("b", "", "相談できること"));
+        g.appendChild(document.createTextNode(ex.genres.join("／")));
+        more.appendChild(g);
+      }
+      art.appendChild(more);
+    }
+    return art;
   }
 
   /* ---------------------- 絞り込み ---------------------- */
@@ -397,6 +431,22 @@
   clear.addEventListener("click", clearFilter);
   $("clear2").addEventListener("click", clearFilter);
 
+  /* 1件ずつ中身を見せるので、一覧は長い。スマホでは、読み進めたあとに「探す」へ戻るボタンを出す
+     （広い画面では「探す」が横に付いてくるので出さない。出し分けは festa.css）。 */
+  var back = $("back");
+  function placeBack() { back.hidden = page.hidden || $("filter").getBoundingClientRect().bottom > 0; }
+  var waiting = false;
+  window.addEventListener("scroll", function () {
+    if (waiting) return;
+    waiting = true;
+    requestAnimationFrame(function () { waiting = false; placeBack(); });
+  }, { passive: true });
+  back.addEventListener("click", function () {
+    $("filter").scrollIntoView();
+    back.hidden = true;
+    track("ExhibitorsBackToFilter");
+  });
+
   // ?q=… が付いていたら、その言葉で探した状態で開く（SNSなどから特定の出展者へ案内するとき用）。
   var preset = /[?&]q=([^&]*)/.exec(location.search);
   if (preset) {
@@ -406,7 +456,8 @@
   /* ---------------------- 計測 ----------------------
      このページに来た人         = PageView
      探す機能を使った人         = ExhibitorsFilter（kind: search / genre / reserve）
-     出展者を開いた人           = ExhibitorsOpen
+     自己紹介を開いた人         = ExhibitorsIntroOpen
+     「探すへ戻る」を押した人   = ExhibitorsBackToFilter
      出展者のリンクを押した人   = ExhibitorsOutbound（kind: Instagram など。出展名は送らない）
      診断へ進んだ人             = ExhibitorsDiagnosisClick（診断側の ShijinStart に entry=exhibitors が付く）
      フェスタのLINEへ進んだ人   = ExhibitorsLineClick ＋ 標準イベント Lead
@@ -422,7 +473,7 @@
 
   // details の開閉（toggle）は親へ伝わらないので、伝わる前の段階で受け取る。
   list.addEventListener("toggle", function (e) {
-    if (e.target && e.target.open) track("ExhibitorsOpen");
+    if (e.target && e.target.open) track("ExhibitorsIntroOpen");
   }, true);
 
   document.addEventListener("click", function (e) {

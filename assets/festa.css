@@ -611,7 +611,9 @@ mark, .h2 span {
    出展者紹介（/exhibitors/）で使うもの
    仕事は1つ：来る前に、見てもらいたい出展者を見つけられること。
    - 最初の画面で目が止まる場所は「探す」の囲み1つ。
-   - 168件ほど並ぶので、1件ずつ囲まない。点線で区切った行にして、押すと中が開く。
+   - 1件ごとに、写真・名前・一言PR・メニュー・リンクを、押さなくても見える形で並べる
+     （催しのパンフレットの出展者一覧のように）。長くなる自己紹介だけ、押して開く。
+   - 160件以上並ぶので、1件ずつ囲まない。点線で区切る。写真は、貼ったように少し傾ける。
    - 出展者が書いた文章（名前・ひとこと・メニュー・自己紹介）は、端末の書体で出す。
      同梱の丸ゴシックはページの文字だけに絞ってあり、出展者の文章の漢字は入っていない。
      混ぜると1文の中で字の形が変わるので、出展者の文章はまるごと端末の書体にする。
@@ -688,44 +690,51 @@ mark, .h2 span {
 .ex-clear { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 13.5px; font-weight: 500; text-decoration: underline; cursor: pointer; }
 .ex-stale { font-size: 12.5px; line-height: 1.6; color: var(--muted); margin-top: 4px; }
 
-/* 一覧：点線で区切った行。押すと中が開く。 */
+/* 一覧：1件ごとに写真・名前・一言PR・メニュー・リンク。点線で区切る。
+   画面の外にある分は、近づくまで描かない（長い一覧でも最初の表示を軽くするため）。 */
 .ex-list { margin-top: 8px; border-top: 2px dashed var(--dash); }
-.ex { border-bottom: 2px dashed var(--dash); }
-.ex > summary { display: block; position: relative; padding: 12px 42px 11px 0; cursor: pointer; list-style: none; }
-.ex > summary::-webkit-details-marker { display: none; }
-.ex > summary::after {
-  content: "＋";
-  position: absolute;
-  right: 2px;
-  top: 13px;
-  width: 28px;
-  height: 28px;
-  border: 2px solid var(--kon);
-  border-radius: 50%;
-  background: var(--white);
-  font-size: 15px;
-  font-weight: 900;
-  line-height: 24px;
-  text-align: center;
+.ex {
+  padding: 20px 0 22px;
+  border-bottom: 2px dashed var(--dash);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 400px;
 }
-.ex[open] > summary::after { content: "－"; background: var(--ki); }
-.ex > summary:focus-visible { outline: 3px solid var(--kon); outline-offset: 2px; }
-.ex-name, .ex-pr, .ex-dl dd.ex-user {
+.ex-name, .ex-pr, .ex-user {
   font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif;
   overflow-wrap: anywhere;
 }
-.ex-name { display: block; font-size: 17px; font-weight: 700; line-height: 1.5; }
-.ex-pr { display: block; font-size: 14px; line-height: 1.65; margin-top: 1px; }
-.ex-tags { display: block; margin-top: 5px; line-height: 1.4; }
+
+/* 上の段：写真と、名前・一言PR。写真がないときは、文字が幅いっぱいになる。 */
+.ex-head { display: flex; align-items: flex-start; gap: 16px; }
+.ex-photo {
+  flex: none;
+  width: 112px;
+  height: 112px;
+  object-fit: cover;
+  background: var(--white);
+  border: 4px solid var(--white);
+  box-shadow: 3px 3px 0 var(--kon);
+  transform: rotate(-2deg);
+  margin-left: 4px;   /* 傾けた角が左へはみ出す分 */
+}
+.ex:nth-child(even) .ex-photo { transform: rotate(1.6deg); }
+.ex-head-text { flex: 1; min-width: 0; }
+.ex-tags { line-height: 1.4; margin-bottom: 5px; }
 .ex-tags .tag { vertical-align: 0; }
 .tag.tag-aka { background: var(--aka); }
+.tag.tag-line { padding: 0 7px; background: none; border: 1.5px solid var(--kon); color: var(--kon); font-weight: 500; }
+.ex-name { font-size: 18px; font-weight: 700; line-height: 1.45; }
+.ex-pr { font-size: 14.5px; line-height: 1.65; margin-top: 4px; }
 
-.ex-body { padding: 2px 0 18px; }
-.ex-dl > div + div { margin-top: 12px; }
-.ex-dl dt { font-size: 12px; font-weight: 900; line-height: 1.6; color: var(--aka); }
-.ex-dl dd { margin: 0; font-size: 14.5px; line-height: 1.8; }
-.ex-dl dd.ex-user { white-space: pre-line; }
-.ex-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; padding: 0; list-style: none; }
+/* メニュー */
+.ex-block { margin-top: 14px; }
+.ex-label { font-size: 12px; font-weight: 900; line-height: 1.6; color: var(--aka); }
+.ex-user { font-size: 14.5px; line-height: 1.8; white-space: pre-line; }
+
+/* リンク */
+.ex-note { margin-top: 12px; font-size: 13px; line-height: 1.6; }
+.ex-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; padding: 0; list-style: none; }
+.ex-note + .ex-links { margin-top: 8px; }
 .ex-links a {
   display: inline-block;
   padding: 8px 14px 7px;
@@ -740,6 +749,49 @@ mark, .h2 span {
 }
 .ex-links a::after { content: " ›"; }
 .ex-links a:active { transform: translate(2px, 2px); box-shadow: none; }
+
+/* 自己紹介（押して開く） */
+.ex-more { margin-top: 10px; }
+.ex-more > summary {
+  display: inline-block;
+  padding: 6px 0;
+  font-size: 13.5px;
+  font-weight: 900;
+  line-height: 1.6;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  list-style: none;
+}
+.ex-more > summary::-webkit-details-marker { display: none; }
+.ex-more > summary::before { content: "＋"; display: inline-block; margin-right: 4px; text-decoration: none; }
+.ex-more[open] > summary::before { content: "－"; }
+.ex-more > summary:focus-visible { outline: 3px solid var(--kon); outline-offset: 2px; }
+.ex-more .ex-user { margin-top: 2px; }
+.ex-genres { margin-top: 8px; font-size: 13.5px; line-height: 1.7; }
+.ex-genres b { display: block; font-size: 12px; font-weight: 900; color: var(--aka); }
+
+/* スマホで読み進めたあとに出る「探すへ戻る」 */
+.ex-back {
+  position: fixed;
+  right: 14px;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  z-index: 5;
+  padding: 10px 16px 9px;
+  background: var(--ki);
+  border: 3px solid var(--kon);
+  border-radius: 999px;
+  box-shadow: 3px 3px 0 var(--kon);
+  color: var(--kon);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.ex-back[hidden] { display: none; }
+.ex-back:active { transform: translate(3px, 3px); box-shadow: none; }
+.ex-back:focus-visible { outline: 3px solid var(--kon); outline-offset: 3px; }
 
 /* 一覧の代わりに出す案内（読み込み中・準備中・読み込めなかった・見つからなかった） */
 .ex-state, .ex-empty { margin-top: 18px; padding: 18px 16px; background: var(--white); border: 3px solid var(--kon); border-radius: 14px; font-size: 15px; line-height: 1.8; }
@@ -770,21 +822,24 @@ mark, .h2 span {
   .ex-round { font-size: 16px; }
   .ex-event { font-size: 15.5px; }
 
-  /* 左に「探す」を置いたまま、右の一覧を読む。
-     一覧は1列のまま（2列に並べると、1件を開いたときに隣が大きく空く）。 */
+  /* 左に「探す」を置いたまま、右の一覧を読む。一覧は1列のまま（文章を読む幅を保つため）。 */
   .ex-page { display: grid; grid-template-columns: 320px minmax(0, 680px); column-gap: 64px; align-items: start; margin-top: 28px; }
   .ex-side { position: sticky; top: 20px; }
   .ex-filter { margin-top: 0; padding: 16px; }
   .ex-count { font-size: 15px; }
   .ex-list { margin-top: 0; }
-  .ex > summary { padding: 14px 48px 13px 0; }
-  .ex > summary::after { top: 16px; }
-  .ex-name { font-size: 19px; }
-  .ex-pr { font-size: 15px; }
-  .ex-body { padding-bottom: 22px; }
-  .ex-dl dt { font-size: 13px; }
-  .ex-dl dd { font-size: 15.5px; }
+  .ex { padding: 26px 0 28px; contain-intrinsic-size: auto 360px; }
+  .ex-head { gap: 22px; }
+  .ex-photo { width: 148px; height: 148px; border-width: 5px; box-shadow: 4px 4px 0 var(--kon); }
+  .ex-name { font-size: 21px; }
+  .ex-pr { font-size: 15.5px; }
+  .ex-label { font-size: 13px; }
+  .ex-user { font-size: 15.5px; }
+  .ex-note { font-size: 14px; }
   .ex-links a { font-size: 15px; padding: 9px 18px 8px; }
+  .ex-more > summary { font-size: 14.5px; }
+  .ex-genres { font-size: 14.5px; }
+  .ex-back { display: none; }
   .ex-state, .ex-empty { font-size: 16px; padding: 24px 26px; max-width: 640px; }
   .ex-empty { margin-top: 0; }
   .ex-state .btn, .ex-empty .btn { max-width: 360px; }
