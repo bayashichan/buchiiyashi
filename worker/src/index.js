@@ -12,6 +12,7 @@ import { getGasJson, postToGas, postToGasAsOwner, readGasAsOwner } from './gas.j
 import {
     deleteGoogleToken, getGoogleUserAccessToken, loadGoogleToken, revokeGoogleToken, saveGoogleToken
 } from './google-token.js';
+import { copyQueuedExhibitorPhotos, isQuietTick, planExhibitorPhotos } from './exhibitor-photos.js';
 
 export default {
     async fetch(request, env, ctx) {
@@ -84,8 +85,9 @@ export default {
 
     // Cron Trigger: 予約時刻を過ぎたSNS投稿の実行と、整理券の抽選・配信
     async scheduled(event, env, ctx) {
+        const social = runDueJobs(env);
         ctx.waitUntil(
-            runDueJobs(env)
+            social
                 .then(count => {
                     if (count > 0) console.log(`Social scheduler: processed ${count} job(s)`);
                 })
@@ -94,8 +96,9 @@ export default {
 
         // 抽選日時が来た券種の抽選と、送りきれていない配信の続き。
         // SNS投稿とは独立させ、片方が落ちてももう片方は動くようにする。
+        const tickets = runTicketSchedule(env);
         ctx.waitUntil(
-            runTicketSchedule(env)
+            tickets
                 .then(result => {
                     if (result.lotteries || result.delivered || result.reminded || result.recovered) {
                         console.log(
@@ -112,6 +115,17 @@ export default {
         ctx.waitUntil(
             loadGoogleToken(env)
                 .catch(err => console.error('Google連携の確認に失敗しました:', err.message))
+        );
+
+        // 出展者紹介に出す写真を、順番待ちから少しずつ写す。
+        // 1回の実行で外部を呼べる回数には上限があるので、上の処理が何もしなかった回にだけ動かす。
+        ctx.waitUntil(
+            Promise.allSettled([social, tickets])
+                .then(settled => (isQuietTick(settled) ? copyQueuedExhibitorPhotos(env) : 0))
+                .then(count => {
+                    if (count > 0) console.log(`出展者紹介の写真: ${count}枚を写しました`);
+                })
+                .catch(err => console.error('出展者紹介の写真の写しに失敗しました:', err.message))
         );
     }
 };
@@ -2353,7 +2367,7 @@ function cachedAgeMs(response) {
  * 返した後）はnullを渡し、保存し終わるまでこの関数の中で待つ。
  */
 async function refreshPublicExhibitorData(env, url, corsHeaders, ctx) {
-    const payload = await buildPublicExhibitorPayload(env, url);
+    const { payload, settlePhotos } = await buildPublicExhibitorPayload(env, url);
     const body = JSON.stringify(payload);
 
     const response = new Response(body, {
@@ -2372,7 +2386,10 @@ async function refreshPublicExhibitorData(env, url, corsHeaders, ctx) {
     const save = Promise.all([
         caches.default.put(publicExhibitorCacheKey(url), response.clone()),
         savePublicExhibitorBackup(env, url, body)
-    ]).catch(err => console.error('Public data cache put failed:', err));
+    ]).catch(err => console.error('Public data cache put failed:', err))
+        // 写真の順番待ちと古い写しの片付け。失敗しても一覧には響かせない
+        .then(() => settlePhotos())
+        .catch(err => console.error('Exhibitor photos settle failed:', err.message));
 
     if (ctx) {
         ctx.waitUntil(save);
@@ -2421,8 +2438,22 @@ async function buildPublicExhibitorPayload(env, url) {
         }
     })();
 
-    const [config, exhibitorsData, imagesData] = await Promise.all([
-        configPromise, exhibitorsPromise, imagesPromise
+    // 出展者紹介に出す写真（公開用の写し。worker/src/exhibitor-photos.js）。
+    // 扱うのは管理画面で設定した申込シートだけ。訪問者がURLで別のシートを指定しても、写真は読まない。
+    // 取れなくても登録内容は見せたいので、失敗は握って「写真なし」にする
+    const photosPromise = (async () => {
+        try {
+            const current = (await configPromise).currentSpreadsheetId;
+            if (spreadsheetId && spreadsheetId !== current) return null;
+            return await planExhibitorPhotos(env, current);
+        } catch (e) {
+            console.error('Exhibitor photos plan failed:', e.message);
+            return null;
+        }
+    })();
+
+    const [config, exhibitorsData, imagesData, photos] = await Promise.all([
+        configPromise, exhibitorsPromise, imagesPromise, photosPromise
     ]);
 
     if (!exhibitorsData.success) {
@@ -2453,6 +2484,9 @@ async function buildPublicExhibitorPayload(env, url) {
             .replace(/[ 　\-_.\(\)（）!！?？｜|\/／\\＼:：*＊"＂”<＜>＞]/g, "")
             .toLowerCase();
 
+        // 公開用に写してある写真のURL。Driveの写真のURL（photoUrl）は渡さない
+        const photo = photos ? photos.urlFor(ex) : null;
+
         return {
             id: ex.id,
             exhibitorName: ex.exhibitorName,
@@ -2460,6 +2494,7 @@ async function buildPublicExhibitorPayload(env, url) {
             shortPR: ex.shortPR,
             selfIntro: ex.selfIntro,
             snsLinks: ex.snsLinks,
+            ...(photo ? { photo } : {}),
             // フォルダ内の画像ID（「番号_出展名.jpg」形式のファイル名にも対応）
             introImageId: imageMap[normalizedName] || strippedImageMap[normalizedName] || null,
             seatNumber: ex.seatNumber,
@@ -2469,12 +2504,16 @@ async function buildPublicExhibitorPayload(env, url) {
     });
 
     return {
-        success: true,
-        exhibitors: safeExhibitors,
-        captionTemplates: config.captionTemplates,
-        eventName: config.eventName,
-        // いつ時点の内容かの目印。鮮度の判定と、古い内容を出すときの表示に使う
-        generatedAt: new Date().toISOString()
+        payload: {
+            success: true,
+            exhibitors: safeExhibitors,
+            captionTemplates: config.captionTemplates,
+            eventName: config.eventName,
+            // いつ時点の内容かの目印。鮮度の判定と、古い内容を出すときの表示に使う
+            generatedAt: new Date().toISOString()
+        },
+        // 一覧を返したあとに呼ぶ後片付け
+        settlePhotos: photos ? photos.settle : async () => {}
     };
 }
 

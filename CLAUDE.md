@@ -38,5 +38,8 @@ Apps Script エディタへの貼り付けや clasp は使わない。
 - Driveの中身（フォルダの一覧・画像）を返す操作も同じ扱いにする。申込時の写真は「氏名.jpg」という名前で
   保存しているので、ファイル名やファイルIDから氏名が分かる。写真のURL（`photoUrl`）も公開側へ出さない。
 - GETの `get_exhibitors` は内容確認ページ用で、`PUBLIC_EXHIBITOR_FIELDS` の項目だけを返す。
+- 出展者紹介（`/exhibitors/`）に出す写真は、Workerが別の名前でR2へ写したものだけ（`worker/src/exhibitor-photos.js`）。
+  写しの名前はファイルIDのハッシュにして、名前からもとのファイルをたどれないようにする。
+  DriveのファイルIDが入る順番待ちはD1に置く。写す対象は、管理画面で設定した申込シートの、いま一覧に載っている出展者だけ。
 - Google連携のトークンはD1（`worker/src/google-token.js`）に置く。R2は公開URLが付いているので、秘密の値を置かない。
-- 確かめるテストは `worker/test/personal-data.test.mjs`。
+- 確かめるテストは `worker/test/personal-data.test.mjs` と `worker/test/exhibitor-photos.test.mjs`。
