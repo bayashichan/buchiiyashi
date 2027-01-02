@@ -28,8 +28,9 @@ from fontTools import subset
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets" / "fonts"
 
-# この書体を使うページ。
-PAGES = ["new/index.html", "lp/index.html"]
+# この書体を使うページ。スクリプトの中の文面（ボタンや案内の言葉）も数える。
+# 出展者紹介の、出展者が書いた文章は端末の書体で出すので、ここには入れない。
+PAGES = ["new/index.html", "lp/index.html", "exhibitors/index.html", "exhibitors/script.js"]
 
 # 管理画面の設定のうち、ページに出る項目。
 CONFIG = "apply/config.json"

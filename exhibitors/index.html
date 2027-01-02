@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>出展者紹介｜ぶち癒しフェスタin東京</title>
+  <meta name="description" content="ぶち癒しフェスタin東京の出展者紹介。占い・ヒーリング・ボディケアなどの出展者を、名前やメニュー、相談したいことから探せます。事前予約できる出展者も分かります。">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ぶち癒しフェスタin東京">
+  <meta property="og:title" content="出展者紹介｜ぶち癒しフェスタin東京">
+  <meta property="og:description" content="占い・ヒーリング・ボディケアなどの出展者を、名前やメニュー、相談したいことから探せます。">
+  <meta property="og:url" content="https://buchiiyashifestatokyo.com/exhibitors/">
+  <meta property="og:image" content="https://buchiiyashifestatokyo.com/assets/img/og.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#fffaf0">
+  <link rel="icon" type="image/png" href="/apply/favicon.png">
+  <!-- 下書きのあいだは検索に出さない。公開するときに外す（exhibitors/README.md）。 -->
+  <meta name="robots" content="noindex">
+
+  <!-- ===================================================================
+       出展者紹介。
+       仕事は1つ：来る前に、見てもらいたい出展者を見つけられること。
+       事前予約できる出展者が分かれば、当日「お目当ての人に見てもらえなかった」が減る。
+
+       このページに直接書かないもの
+         出展者の一覧（申込データのうち公開用の項目だけを、Worker から読む）
+         開催回・日時・会場（管理画面の設定 /apply/config.json から出す）
+       出さないもの
+         氏名・メール・電話・住所・申込時の写真（公開用のデータに入っていない）
+       公開の切り替え、並び順、リンクの扱いは exhibitors/script.js の先頭と exhibitors/README.md。
+       見た目は assets/festa.css（「手づくりのチラシ」）。スマホが基準で、広い画面では2段になる。
+       =================================================================== -->
+
+  <!-- Meta Pixel（計測用）。ぶち癒しフェスタ共通ピクセル。ほかのページと同じID。 -->
+  <script>
+    !function(f,b,e,v,n,t,s)
+    {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+    n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+    if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+    n.queue=[];t=b.createElement(e);t.async=!0;
+    t.src=v;s=b.getElementsByTagName(e)[0];
+    s.parentNode.insertBefore(t,s)}(window, document,'script',
+    'https://connect.facebook.net/en_US/fbevents.js');
+    fbq('init', '1143852114505095');
+    fbq('track', 'PageView');
+  </script>
+  <noscript><img height="1" width="1" style="display:none"
+    src="https://www.facebook.com/tr?id=1143852114505095&ev=PageView&noscript=1"
+    /></noscript>
+
+  <!-- Googleアナリティクス。トップと同じ番号。 -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-9CFKH2KCMY"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-9CFKH2KCMY');
+  </script>
+
+  <!-- 書体（丸ゴシック）は、ページに出る文字だけに絞ったものを同梱している。
+       出展者が書いた文章は、端末の書体で出す（assets/festa.css の説明を参照）。 -->
+  <link rel="preload" href="/assets/fonts/ZenMaruGothic-500.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/ZenMaruGothic-900.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/festa.css">
+  <!-- 開催回・日時・会場は管理画面の設定から出す（このページには直接書かない）。 -->
+  <script src="/assets/event.js"></script>
+</head>
+<body>
+
+<div class="wrap">
+
+  <!-- ================= 一番上：イベント名（トップへ戻る） =================
+       ロゴは印。イベント名は活字で書く（筆文字のロゴは、初めての人には名前として読めないため）。
+       リンク先は、トップを差し替えたら "/" に替える。 -->
+  <header class="site-head">
+    <a class="site-home" href="/new/">
+      <img class="site-logo" src="/assets/img/logo.png" width="720" height="562" alt="">
+      <span class="site-name">ぶち癒しフェスタ<small>in 東京</small></span>
+    </a>
+  </header>
+
+  <main>
+    <h1 class="ex-title"><span class="ex-round" data-event="round"></span><mark>出展者紹介</mark></h1>
+    <p class="ex-event ev-live"><span data-event="date"></span> <span data-event="time"></span><br><span data-event="place"></span></p>
+    <p class="ex-event ev-past">この回は終了しました。</p>
+
+    <!-- 一覧の代わりに出す案内（読み込み中・準備中・読み込めなかった）。文面は script.js が入れる。 -->
+    <div class="ex-state is-loading" id="state" role="status">出展者の一覧を読み込んでいます…</div>
+    <noscript><div class="ex-state"><b>出展者の一覧を表示できません</b>ブラウザのJavaScriptを有効にして、もう一度開いてください。</div></noscript>
+
+    <div class="ex-page" id="page" hidden>
+
+      <!-- ================= 探す ================= -->
+      <div class="ex-side">
+        <form class="ex-filter" id="filter" role="search">
+          <label class="vh" for="q">出展名・メニューで探す</label>
+          <input class="ex-q" id="q" type="search" placeholder="出展名・メニューで探す" autocomplete="off" enterkeyhint="search">
+          <label class="vh" for="genre">相談したいこと</label>
+          <select class="ex-genre" id="genre">
+            <option value="">相談したいこと：すべて</option>
+          </select>
+          <label class="ex-check"><input type="checkbox" id="reserve"><span>事前予約できる出展者だけ</span></label>
+        </form>
+        <p class="ex-count"><span id="count" role="status"></span><button class="ex-clear" id="clear" type="button" hidden>絞り込みを外す</button></p>
+        <p class="ex-stale" id="stale" hidden></p>
+      </div>
+
+      <!-- ================= 一覧 =================
+           1件ずつ script.js が作る。押すと、メニュー・自己紹介・事前予約・リンクが開く。 -->
+      <div class="ex-main">
+        <div class="ex-list" id="list"></div>
+        <div class="ex-empty" id="empty" hidden>
+          <b>見つかりませんでした</b>
+          言葉を変えるか、絞り込みを外してみてください。
+          <button class="btn btn-sub" id="clear2" type="button">絞り込みを外す</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= 四神診断への案内（LINE登録の入口）。トップと同じもの ================= -->
+    <section class="block ev-upcoming">
+      <div class="cta">
+        <h2 class="cta-title">来る前に、四神診断</h2>
+        <p class="cta-text">フェスタでは毎回、開催に合わせた診断を用意しています。今回は四神。7つの質問で、あなたを守る一体がわかります。</p>
+        <p class="cta-text">診断のあとLINEで届く画像は、当日、会場でクーポンとして使えます。</p>
+        <a class="btn" href="/shijin/?from=exhibitors" data-track="diagnosis" data-pos="block">
+          四神診断をはじめる
+          <small>7問・1分ほど</small>
+        </a>
+      </div>
+      <a class="sub-link" href="https://lin.ee/zbT55QS" target="_blank" rel="noopener" data-track="line" data-pos="block">
+        診断はせずに、LINEで開催のお知らせだけ受け取る
+      </a>
+    </section>
+  </main>
+
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <p class="foot-links">
+      <!-- トップを差し替えたら "/" に替える。 -->
+      <a href="/new/">トップページ</a>
+      <a href="https://lin.ee/43uE1gC" target="_blank" rel="noopener" data-track="line" data-pos="contact">お問い合わせ（公式LINE）</a>
+      <a href="https://www.instagram.com/buchi2024iyashifesta.in.tokyo" target="_blank" rel="noopener">Instagram</a>
+      <a href="https://www.facebook.com/profile.php?id=61558057923078" target="_blank" rel="noopener">Facebook</a>
+    </p>
+    ぶち癒しフェスタin東京<br>
+    主催：アーキエンジェルハピネス協会
+  </div>
+</footer>
+
+<script src="/exhibitors/script.js"></script>
+</body>
+</html>
