@@ -1,0 +1,465 @@
+/* =====================================================================
+   ぶち癒しフェスタ 公開ページの見た目「手づくりのチラシ」
+   （トップの下書き /new/ から使いはじめる。ゲストLP /lp/ はまだ assets/site.css）
+
+   決まりごと
+   - 色は4つだけ：生成り（地）、黄、赤、紺。グラデーションやぼかした影は使わない。
+   - 文字は丸ゴシック（Zen Maru Gothic）の中太と極太の2種類。ページに出る文字だけに
+     絞ったものを assets/fonts/ に置いてある。文章を大きく変えたら作り直す
+     （tools/subset-fonts.py）。
+   - 「元気」は、大きな日付・黄色いマーカーの見出し・貼ったように少し傾けた写真で出す。
+     傾けるのは写真と丸い札だけ。文字や囲みは傾けない。動きは足さない。
+   - スマホの幅を基準に1列で組む。広い画面（900px以上）では2段にする。
+   ===================================================================== */
+
+@font-face {
+  font-family: "Zen Maru Gothic";
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  src: url("/assets/fonts/ZenMaruGothic-500.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Zen Maru Gothic";
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+  src: url("/assets/fonts/ZenMaruGothic-900.woff2") format("woff2");
+}
+
+:root {
+  --cream: #fffaf0;
+  --ki: #ffd54a;
+  --aka: #d93a22;
+  --kon: #1f2a44;
+  --white: #ffffff;
+  --muted: #566077;
+  --dash: rgba(31, 42, 68, 0.28);
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--cream);
+  color: var(--kon);
+  font-family: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif;
+  font-weight: 500;
+  font-size: 16px;
+  line-height: 1.85;
+  -webkit-font-smoothing: antialiased;
+}
+
+img { max-width: 100%; height: auto; display: block; }
+
+a { color: inherit; }
+a:focus-visible { outline: 3px solid var(--kon); outline-offset: 3px; }
+
+h1, h2, h3, p, dl, dd, figure, blockquote, ul { margin: 0; }
+b, strong { font-weight: 900; }
+
+/* hidden を付けたものは必ず消す（display を指定した要素でも）。 */
+[hidden] { display: none !important; }
+
+/* 見た目には出さず、読み上げにだけ残す。 */
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.pc-only { display: none; }
+
+.wrap {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+/* ---------- 出展者募集の帯（1行）。文面は設定の募集状況から出す ---------- */
+.band {
+  display: block;
+  padding: 9px 12px;
+  background: var(--ki);
+  border-bottom: 3px solid var(--kon);
+  color: var(--kon);
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1.5;
+  text-align: center;
+  text-decoration: none;
+}
+
+/* ---------- 最初の画面 ---------- */
+.hero { padding-top: 22px; }
+
+.hero-top { display: flex; align-items: flex-start; gap: 10px; }
+.hero-title { width: 54%; }
+.hero-title img { width: 100%; }
+
+/* 丸い札「入場無料」 */
+.badge {
+  flex: none;
+  margin: 6px 0 0 auto;
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  background: var(--aka);
+  color: var(--white);
+  box-shadow: 4px 4px 0 var(--kon);
+  transform: rotate(9deg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-weight: 900;
+}
+.badge b { font-size: 29px; letter-spacing: 0.06em; line-height: 1.12; }
+.badge span { font-size: 11px; line-height: 1.2; margin-top: 4px; }
+
+.hero-lead { font-size: 19px; font-weight: 900; line-height: 1.6; margin-top: 16px; }
+
+/* 黄色いマーカー。塗りは下4割だけ。 */
+mark, .h2 span {
+  color: inherit;
+  background: linear-gradient(transparent 58%, var(--ki) 58%);
+}
+
+/* 大きな日付。設定の日付が読めないときは、.when-plain に元の書き方のまま出す。 */
+.when { margin-top: 16px; }
+.when-big { display: flex; align-items: flex-end; gap: 10px; min-height: 71px; }
+.when-year { font-size: 13px; font-weight: 900; line-height: 1.25; padding-bottom: 13px; }
+.when-md { font-size: 74px; font-weight: 900; line-height: 0.95; letter-spacing: -0.02em; color: var(--aka); }
+.when-wd {
+  width: 56px;
+  height: 56px;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  background: var(--kon);
+  color: var(--white);
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1.15;
+  text-align: center;
+  white-space: pre-line;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.when-wd:empty { display: none; }
+.when-plain { font-size: 21px; font-weight: 900; line-height: 1.5; }
+.when-time { font-size: 23px; font-weight: 900; line-height: 1.5; margin-top: 4px; }
+
+.tag {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: var(--kon);
+  color: var(--white);
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1.6;
+  vertical-align: 0.08em;
+}
+
+.place { font-size: 15px; font-weight: 900; line-height: 1.6; margin-top: 10px; }
+.place small { display: block; font-size: 13px; font-weight: 500; }
+
+.present { font-size: 14px; font-weight: 900; line-height: 1.6; margin-top: 10px; }
+.present::before { content: "★"; color: var(--aka); margin-right: 4px; }
+
+.hero-note { font-size: 16px; font-weight: 900; margin-top: 18px; }
+
+/* ---------- ボタン ---------- */
+.btn {
+  display: block;
+  margin-top: 20px;
+  padding: 15px 12px 13px;
+  background: var(--aka);
+  color: var(--white);
+  border: 3px solid var(--kon);
+  border-radius: 14px;
+  box-shadow: 5px 5px 0 var(--kon);
+  font-size: 19px;
+  font-weight: 900;
+  line-height: 1.5;
+  text-align: center;
+  text-decoration: none;
+}
+.btn small { display: block; font-size: 12px; line-height: 1.5; margin-top: 2px; }
+.btn:active { transform: translate(3px, 3px); box-shadow: 2px 2px 0 var(--kon); }
+
+/* 控えめなボタン（地図を開くなど） */
+.btn.btn-sub { background: var(--white); color: var(--kon); font-size: 16px; padding: 12px 12px 11px; }
+
+.sub-link { display: block; margin-top: 20px; font-size: 14px; line-height: 1.7; text-align: center; }
+
+/* 背の低い画面（小さな端末、アプリ内ブラウザ）でも、最初の画面に診断のボタンまで入れる。 */
+@media (max-height: 700px) and (max-width: 899px) {
+  .hero { padding-top: 14px; }
+  .hero-title { width: 44%; }
+  .badge { width: 98px; height: 98px; margin-top: 2px; }
+  .badge b { font-size: 24px; }
+  .badge span { font-size: 10px; margin-top: 2px; }
+  .hero-lead { font-size: 17px; line-height: 1.5; margin-top: 10px; }
+  .when { margin-top: 10px; }
+  .when-big { min-height: 56px; }
+  .when-md { font-size: 58px; }
+  .when-year { padding-bottom: 9px; }
+  .when-wd { width: 48px; height: 48px; font-size: 13.5px; margin-bottom: 3px; }
+  .when-time { font-size: 20px; margin-top: 2px; }
+  .place { font-size: 14px; margin-top: 6px; }
+  .present { font-size: 13px; margin-top: 6px; }
+  .btn { margin-top: 14px; padding: 12px 12px 10px; font-size: 18px; }
+}
+
+/* ---------- 見出しと本文 ---------- */
+.block { padding-top: 52px; }
+
+.h2 { font-size: 24px; font-weight: 900; line-height: 1.4; margin-bottom: 14px; }
+.h2 span { padding: 0 4px; }
+
+.text p + p { margin-top: 0.6em; }
+.note { font-size: 13.5px; line-height: 1.7; color: var(--muted); margin-top: 16px; }
+
+/* ---------- 写真（印刷した写真を貼ったように） ---------- */
+.print { border: 6px solid var(--white); box-shadow: 4px 4px 0 var(--kon); }
+.print img { width: 100%; }
+.about-photos { margin: 22px 4px 0; }
+.about-photos > .print { transform: rotate(-1.6deg); }
+.photos2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 18px; }
+.photos2 img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-width: 5px; box-shadow: 3px 3px 0 var(--kon); }
+.photos2 img:first-child { transform: rotate(1.4deg); }
+.photos2 img:last-child { transform: rotate(-1deg); }
+
+/* ---------- 人の紹介（ゲスト・主催） ---------- */
+.cards { display: grid; gap: 12px; }
+.guest {
+  display: grid;
+  grid-template-columns: 78px 1fr;
+  column-gap: 14px;
+  align-content: center;
+  padding: 14px;
+  background: var(--white);
+  border: 3px solid var(--kon);
+  border-radius: 14px;
+}
+.guest-photo {
+  grid-row: 1 / span 3;
+  align-self: center;
+  width: 78px;
+  height: 78px;
+  object-fit: cover;
+  object-position: center top;
+  border-radius: 50%;
+  border: 3px solid var(--ki);
+  background: var(--cream);
+}
+.guest-name { font-size: 19px; font-weight: 900; line-height: 1.4; }
+.guest-name small { font-size: 13px; margin-left: 0.25em; }
+.guest-title { font-size: 12px; font-weight: 900; color: var(--aka); line-height: 1.5; }
+.guest-short { font-size: 13.5px; line-height: 1.7; margin-top: 4px; }
+
+.credits { font-size: 13px; line-height: 1.8; margin-top: 18px; }
+.credits dt { font-weight: 900; margin-top: 8px; }
+.credits dd { margin: 0; }
+
+/* ---------- 診断への案内 ---------- */
+.cta {
+  padding: 22px 18px 24px;
+  background: var(--ki);
+  border: 3px solid var(--kon);
+  border-radius: 18px;
+}
+.cta-title { font-size: 24px; font-weight: 900; line-height: 1.4; text-align: center; }
+.cta-text { font-size: 15px; line-height: 1.8; margin-top: 10px; }
+.cta .btn { margin-top: 18px; }
+
+/* ---------- 行の一覧（講座、アクセス） ---------- */
+.rows { list-style: none; padding: 0; border-top: 2px dashed var(--dash); }
+.rows > li, .rows > div { padding: 12px 0 11px; border-bottom: 2px dashed var(--dash); line-height: 1.6; }
+.rows .when-line { display: block; font-size: 13px; font-weight: 900; color: var(--aka); }
+.rows b { font-size: 16.5px; }
+.rows small { display: block; font-size: 13px; }
+.rows dt { float: left; }
+.rows dd { overflow: hidden; font-weight: 900; }
+.rows dd small { font-weight: 500; }
+
+/* ---------- 来場された方の声 ---------- */
+.voices { display: grid; gap: 12px; }
+.voice {
+  padding: 14px 16px 12px;
+  background: var(--white);
+  border: 3px solid var(--kon);
+  border-radius: 14px;
+  font-size: 14.5px;
+  line-height: 1.8;
+}
+.voice cite { display: block; margin-top: 6px; font-size: 12px; font-style: normal; font-weight: 900; color: var(--aka); }
+
+/* ---------- 主催者の思い ---------- */
+.message { font-size: 15px; line-height: 1.9; padding: 18px 16px 14px; }
+.nb { white-space: nowrap; }
+.message p + p { margin-top: 0.7em; }
+.message cite { margin-top: 12px; font-size: 13px; color: var(--kon); text-align: right; }
+.host-people { margin-top: 14px; }
+
+/* ---------- よくある質問 ---------- */
+.qa { display: grid; border-top: 2px dashed var(--dash); }
+.qa > div { padding: 13px 0 12px; border-bottom: 2px dashed var(--dash); }
+.qa dt { position: relative; padding-left: 34px; font-size: 16px; font-weight: 900; line-height: 1.6; }
+.qa dt::before {
+  content: "Q";
+  position: absolute;
+  left: 0;
+  top: 1px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--aka);
+  color: var(--white);
+  font-size: 13px;
+  line-height: 24px;
+  text-align: center;
+}
+.qa dd { padding-left: 34px; font-size: 14.5px; line-height: 1.75; margin-top: 2px; }
+
+/* ---------- 一番下 ---------- */
+.foot {
+  margin-top: 64px;
+  padding: 26px 0 40px;
+  background: var(--kon);
+  color: var(--cream);
+  font-size: 12.5px;
+  line-height: 1.8;
+  text-align: center;
+}
+.foot a:focus-visible { outline-color: var(--ki); }
+.foot-links { font-size: 14px; font-weight: 900; line-height: 2.3; margin-bottom: 14px; }
+.foot-links a { display: inline-block; padding: 0 8px; }
+
+/* ---------- 開催情報の切り替え（assets/event.js が <html> に付けるクラス） ---------- */
+.ev-fallback, .ev-past { display: none; }
+.event-failed .ev-live, .event-past .ev-live { display: none; }
+.event-failed .ev-fallback { display: block; }
+.event-past .ev-past { display: block; }
+/* 開催後だけ隠すもの（診断への案内など）。設定が読めないときは出したままにする。 */
+.event-past .ev-upcoming { display: none; }
+
+/* =====================================================================
+   広い画面（パソコン・横向きのタブレット）
+   ===================================================================== */
+@media (min-width: 900px) {
+  body { font-size: 17px; }
+
+  .pc-only { display: block; }
+  .sp-only { display: none; }
+
+  .wrap { max-width: 1120px; padding: 0 44px; }
+
+  .band { font-size: 14.5px; padding: 10px 16px; }
+
+  /* 最初の画面：左に開催の案内、右に会場の写真 */
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 56px;
+    align-items: center;
+    padding-top: 32px;
+  }
+  .hero-title { width: 42%; }
+  .badge { width: 128px; height: 128px; margin-top: 6px; box-shadow: 5px 5px 0 var(--kon); }
+  .badge b { font-size: 32px; }
+  .badge span { font-size: 12px; margin-top: 4px; }
+  .hero-lead { font-size: 22px; margin-top: 16px; }
+  .sp-br { display: none; }
+  .when { margin-top: 14px; }
+  .when-big { gap: 12px; min-height: 84px; }
+  .when-year { font-size: 15px; padding-bottom: 15px; }
+  .when-md { font-size: 88px; }
+  .when-wd { width: 64px; height: 64px; font-size: 17px; margin-bottom: 7px; }
+  .when-plain { font-size: 28px; }
+  .when-time { font-size: 27px; margin-top: 4px; }
+  .place { font-size: 17px; margin-top: 10px; }
+  .place small { font-size: 14.5px; }
+  .tag { font-size: 13px; }
+  .present { font-size: 15.5px; margin-top: 8px; }
+  .hero .btn { margin-top: 20px; max-width: 460px; }
+  .hero-photo { transform: rotate(2deg); border-width: 10px; box-shadow: 7px 7px 0 var(--kon); }
+
+  .btn { font-size: 21px; padding: 17px 16px 15px; }
+  .btn small { font-size: 13.5px; }
+  .btn.btn-sub { font-size: 17px; max-width: 360px; }
+
+  .block { padding-top: 92px; }
+  .h2 { font-size: 32px; margin-bottom: 22px; }
+
+  /* どんなイベント？：左に文章、右に写真2枚 */
+  .about-body { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 56px; align-items: center; }
+  .about-photos { margin: 0; }
+  .photos2 { gap: 22px; margin-top: 0; }
+  .photos2 img { border-width: 8px; box-shadow: 5px 5px 0 var(--kon); }
+
+  .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+  /* 主催者の思い：左に文章、右に主催のお二人 */
+  .host { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 48px; align-items: start; }
+  .host .cards { grid-template-columns: 1fr; gap: 14px; }
+  .host-people { margin-top: 0; }
+  .message { font-size: 17px; padding: 26px 28px 20px; }
+  .message cite { font-size: 14px; }
+  .guest { grid-template-columns: 84px 1fr; padding: 18px; align-content: start; }
+  .guest-photo { width: 84px; height: 84px; align-self: start; }
+  .guest-name { font-size: 20px; }
+  .guest-title { font-size: 12.5px; }
+  .guest-short { font-size: 14.5px; }
+  .credits { font-size: 14px; }
+
+  /* 診断への案内：左に文章、右にボタン */
+  .cta { display: grid; grid-template-columns: minmax(0, 1fr) 380px; column-gap: 48px; align-items: center; padding: 36px 44px 40px; }
+  .cta-title { grid-column: 1; font-size: 32px; text-align: left; }
+  .cta-text { grid-column: 1; font-size: 16.5px; }
+  .cta .btn { grid-column: 2; grid-row: 1 / span 3; margin-top: 0; }
+  .sub-link { font-size: 15px; }
+
+  /* 講座とアクセスを横に並べる。片方が消えたら、残りが全幅になる。 */
+  .duo { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); column-gap: 64px; }
+  .rows .when-line { font-size: 14px; }
+  .rows b { font-size: 18px; }
+  .rows small { font-size: 14.5px; }
+  .note { font-size: 14.5px; }
+
+  .voices { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: start; }
+  .voice { font-size: 15px; padding: 18px 20px 16px; }
+
+  .qa { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 64px; }
+  .qa dt { font-size: 17px; }
+  .qa dd { font-size: 15.5px; }
+
+  .foot { margin-top: 100px; padding: 36px 0 52px; font-size: 13.5px; }
+  .foot-links { font-size: 15px; }
+}
+
+/* 背の低い広い画面（ノートパソコン）でも、最初の画面に診断のボタンまで入れる。 */
+@media (min-width: 900px) and (max-height: 740px) {
+  .hero { padding-top: 22px; }
+  .hero-title { width: 34%; }
+  .badge { width: 108px; height: 108px; margin-top: 2px; }
+  .badge b { font-size: 27px; }
+  .badge span { font-size: 10.5px; margin-top: 3px; }
+  .hero-lead { font-size: 20px; margin-top: 12px; }
+  .when { margin-top: 10px; }
+  .when-big { min-height: 70px; }
+  .when-md { font-size: 74px; }
+  .when-year { padding-bottom: 12px; }
+  .when-wd { width: 56px; height: 56px; font-size: 15px; margin-bottom: 5px; }
+  .when-time { font-size: 24px; margin-top: 2px; }
+  .place { margin-top: 8px; }
+  .present { margin-top: 6px; }
+  .hero .btn { margin-top: 16px; padding: 13px 16px 11px; }
+}
