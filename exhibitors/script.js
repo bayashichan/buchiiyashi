@@ -11,6 +11,7 @@
    - 氏名・メール・電話・住所は、もとのデータに入っていない。項目を足さない。
    - 写真は、Workerが公開用に写したもの（photo）だけを出す（worker/src/exhibitor-photos.js）。
      申込時に保存した写真そのもののURLは使わない（Driveのファイル名が氏名なので、URLから氏名が分かる）。
+   - 席番号は、申込シートの「座席番号」に入ったものがそのまま出る（入るまでは何も出ない）。
    - 計測には出展名を送らない（押した場所の種類だけ）。
    ===================================================================== */
 (function () {
@@ -26,6 +27,19 @@
      下書きの確認は、URLの最後に ?preview=1 を付ける（確認用の切り替えで、隠すためのものではない）。 */
   var OPEN_ROUND = "";
   var PREVIEW = /[?&]preview=1(?:&|$)/.test(location.search);
+
+  /* ---------------------- 会場図 ----------------------
+     会場図（座席の配置図）ができたら、画像を exhibitors/ に置き、その場所をここに書く。
+     書くと、一覧の上に「会場図を見る」が出る。空のあいだは何も出ない。
+     例： var MAP_IMAGE = "/exhibitors/map.jpg";
+     画像を差し替えたときは、名前を変える（map-2.jpg など）。同じ名前のままだと、
+     見る人の端末に前の画像が残ることがある。
+     氏名が入った図は置かない（出展名と席番号だけの図にする）。 */
+  var MAP_IMAGE = "";
+
+  /* 出展カテゴリの並び順。申込フォームで選ぶもの（apply/config.json の categories）と同じ順。
+     ここにない言葉がデータにあれば、後ろに足す。 */
+  var CATEGORY_ORDER = ["占い・スピリチュアル", "ボディケア・美容", "物販", "飲食"];
 
   /* 相談したいことの並び順。申込フォーム（apply/index.html の specialtyGenre）と同じ順。
      ここにない言葉がデータにあれば、後ろに足す。 */
@@ -51,15 +65,18 @@
      「name.salon」のようなSNSのIDを、サイトのURLと取り違えないため。 */
   var COMMON_TLD = /\.(com|jp|net|org|info|me|ee|link|in|site|shop|biz|online|tokyo|co)$/;
 
-  /* 写真を読んでよい置き場所（Workerが公開用の写しを置くR2。worker/wrangler.toml の R2_PUBLIC_URL）。
-     ここにないURLが届いても、写真として出さない。置き場所を替えたら、ここも替える。 */
-  var PHOTO_HOSTS = ["pub-66037ae487194387bd8941466131ce7c.r2.dev"];
+  /* 写真を読んでよい入口（Workerが公開用の写しを返すところ。worker/src/exhibitor-photos.js）。
+     これ以外のURLが届いても、写真として出さない。 */
+  var PHOTO_BASE = "https://buchiiyashi-festa-form.wakaossan2001.workers.dev/api/public/exhibitor-photo/";
 
   function $(id) { return document.getElementById(id); }
   var page = $("page"), list = $("list"), state = $("state"), empty = $("empty");
-  var q = $("q"), genre = $("genre"), reserve = $("reserve");
+  var q = $("q"), reserve = $("reserve");
+  var cats = $("cats"), genres = $("genres");
   var count = $("count"), clear = $("clear"), stale = $("stale");
   var items = [];
+  var pickedCat = "";       // 選んでいる出展カテゴリ（1つ。空は「すべて」）
+  var pickedGenres = [];    // 選んでいる「相談したいこと」（いくつでも。どれかに当てはまれば出す）
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -140,15 +157,12 @@
   }
 
   /* ---------------------- 写真 ---------------------- */
-  // 公開用の写真のURL。https で、決めた置き場所のものだけを通す。
+  // 公開用の写真のURL。決めた入口の、決めた形のものだけを通す。
+  var PHOTO_NAME = /^[0-9a-f]{16}\/[0-9a-f]{40}$/;
   function cleanPhoto(raw) {
     var s = String(raw === undefined || raw === null ? "" : raw).trim();
-    if (!s) return "";
-    var url;
-    try { url = new URL(s); } catch (e) { return ""; }
-    if (url.protocol !== "https:" || url.username || url.password) return "";
-    if (PHOTO_HOSTS.indexOf(url.hostname.toLowerCase()) === -1) return "";
-    return url.href;
+    if (s.indexOf(PHOTO_BASE) !== 0) return "";
+    return PHOTO_NAME.test(s.slice(PHOTO_BASE.length)) ? s : "";
   }
 
   /* ---------------------- 並び順 ----------------------
@@ -190,13 +204,14 @@
         menu: tidy(row.menuName),
         intro: tidy(row.selfIntro),
         genres: splitGenres(row.specialtyGenres),
+        category: tidy(row.category),
         reserve: tidy(row.advanceReservation),
         links: cleanLinks(row.snsLinks),
         photo: cleanPhoto(row.photo),
         seats: tidy(row.seatNumber) ? [tidy(row.seatNumber)] : []
       };
       // 2ブース分などで、同じ内容の申込が2件あるときは1件にまとめる（席番号は両方出す）。
-      var key = JSON.stringify([ex.name, ex.pr, ex.menu, ex.intro, ex.genres, ex.reserve]);
+      var key = JSON.stringify([ex.name, ex.pr, ex.menu, ex.intro, ex.genres, ex.reserve, ex.category]);
       var same = byKey[key];
       if (same) {
         ex.seats.forEach(function (s) { if (same.seats.indexOf(s) === -1) same.seats.push(s); });
@@ -212,7 +227,7 @@
 
     merged.forEach(function (ex) {
       ex.canReserve = ex.reserve === "可";
-      ex.hay = norm([ex.name, ex.pr, ex.menu, ex.intro, ex.genres.join(" "), ex.seats.join(" ")].join("\n"));
+      ex.hay = norm([ex.name, ex.pr, ex.menu, ex.intro, ex.genres.join(" "), ex.category, ex.seats.join(" ")].join("\n"));
     });
 
     merged.sort(function (a, b) { return a.id - b.id; });
@@ -234,6 +249,19 @@
   function build(ex) {
     var art = el("article", "ex");
 
+    // 一番上の段：席番号の札（会場図の番号と同じもの）と、出展カテゴリ。
+    if (ex.seats.length || ex.category) {
+      var top = el("div", "ex-top");
+      if (ex.seats.length) {
+        var no = el("p", "ex-no");
+        no.appendChild(el("small", "", "No."));
+        no.appendChild(document.createTextNode(ex.seats.join("・")));
+        top.appendChild(no);
+      }
+      if (ex.category) top.appendChild(el("p", "ex-cat", ex.category));
+      art.appendChild(top);
+    }
+
     var head = el("div", "ex-head");
     if (ex.photo) {
       var img = el("img", "ex-photo");
@@ -250,7 +278,6 @@
     }
     var text = el("div", "ex-head-text");
     var tags = el("p", "ex-tags");
-    if (ex.seats.length) tags.appendChild(el("span", "tag", "席 " + ex.seats.join("・")));
     if (ex.canReserve) tags.appendChild(el("span", "tag tag-aka", "事前予約できます"));
     else if (ex.reserve === "不可") tags.appendChild(el("span", "tag tag-line", "当日受付のみ"));
     if (tags.firstChild) text.appendChild(tags);
@@ -295,25 +322,50 @@
   /* ---------------------- 絞り込み ---------------------- */
   function apply() {
     var words = norm(q.value).split(/[\s\u3000]+/).filter(Boolean);
-    var g = genre.value, onlyReserve = reserve.checked, shown = 0;
+    var onlyReserve = reserve.checked, shown = 0;
     items.forEach(function (it) {
-      var ok = (!g || it.ex.genres.indexOf(g) !== -1)
+      var ok = (!pickedCat || it.ex.category === pickedCat)
+        && (!pickedGenres.length || pickedGenres.some(function (g) { return it.ex.genres.indexOf(g) !== -1; }))
         && (!onlyReserve || it.ex.canReserve)
         && words.every(function (w) { return it.ex.hay.indexOf(w) !== -1; });
       it.node.hidden = !ok;
       if (ok) shown++;
     });
-    var filtered = words.length > 0 || !!g || onlyReserve;
+    var filtered = words.length > 0 || !!pickedCat || pickedGenres.length > 0 || onlyReserve;
     count.textContent = filtered ? items.length + "件中 " + shown + "件" : items.length + "の出展者";
     clear.hidden = !filtered;
     empty.hidden = shown > 0;
     list.hidden = shown === 0;
   }
 
+  /* 押して選ぶボタン。選んでいるものは aria-pressed="true"（見た目も festa.css がこれで変える）。 */
+  function chip(label, value) {
+    var b = el("button", "chip", label);
+    b.type = "button";
+    b.setAttribute("data-value", value);
+    b.setAttribute("aria-pressed", "false");
+    return b;
+  }
+  function paintChips() {
+    Array.prototype.forEach.call(cats.children, function (b) {
+      b.setAttribute("aria-pressed", String(b.getAttribute("data-value") === pickedCat));
+    });
+    Array.prototype.forEach.call(genres.children, function (b) {
+      b.setAttribute("aria-pressed", String(pickedGenres.indexOf(b.getAttribute("data-value")) !== -1));
+    });
+  }
+  // 並び順の決まっている言葉を先に、ほかにデータにあった言葉をその後ろに。
+  function ordered(order, counts) {
+    return order.filter(function (v) { return counts[v]; })
+      .concat(Object.keys(counts).filter(function (v) { return order.indexOf(v) === -1; }));
+  }
+
   function clearFilter() {
     q.value = "";
-    genre.value = "";
+    pickedCat = "";
+    pickedGenres = [];
     reserve.checked = false;
+    paintChips();
     apply();
   }
 
@@ -363,19 +415,37 @@
     var rows = prepare(result.exhibitors);
     if (!rows.length) { showClosed(); return; }
 
-    // 相談したいことの選択肢（件数つき）。
-    var counts = {};
+    // 押して選ぶボタン。データにある言葉だけを出す。
+    var catCounts = {}, genreCounts = {};
     rows.forEach(function (ex) {
-      ex.genres.forEach(function (g) { counts[g] = (counts[g] || 0) + 1; });
+      if (ex.category) catCounts[ex.category] = (catCounts[ex.category] || 0) + 1;
+      ex.genres.forEach(function (g) { genreCounts[g] = (genreCounts[g] || 0) + 1; });
     });
-    var names = GENRE_ORDER.filter(function (g) { return counts[g]; })
-      .concat(Object.keys(counts).filter(function (g) { return GENRE_ORDER.indexOf(g) === -1; }));
-    while (genre.options.length > 1) genre.remove(1);
-    names.forEach(function (g) {
-      var o = el("option", "", g + "（" + counts[g] + "）");
-      o.value = g;
-      genre.appendChild(o);
-    });
+    var catNames = ordered(CATEGORY_ORDER, catCounts);
+    var genreNames = ordered(GENRE_ORDER, genreCounts);
+    if (catNames.indexOf(pickedCat) === -1) pickedCat = "";
+    pickedGenres = pickedGenres.filter(function (g) { return genreNames.indexOf(g) !== -1; });
+
+    // 出展カテゴリは1つ選ぶ。2種類以上あるときだけ出す
+    // （GASが古いあいだは出展カテゴリが届かないので、そのときも出さない）。
+    cats.textContent = "";
+    if (catNames.length > 1) {
+      cats.appendChild(chip("すべて", ""));
+      catNames.forEach(function (c) { cats.appendChild(chip(c, c)); });
+    }
+    $("catGroup").hidden = catNames.length < 2;
+
+    // 相談したいことは、いくつでも選べる。
+    genres.textContent = "";
+    genreNames.forEach(function (g) { genres.appendChild(chip(g, g)); });
+    $("genreGroup").hidden = genreNames.length === 0;
+    paintChips();
+
+    // 席番号が入ったら、番号でも探せることを入力欄に書く。
+    var hint = rows.some(function (ex) { return ex.seats.length; })
+      ? "出展名・メニュー・番号で探す" : "出展名・メニューで探す";
+    q.placeholder = hint;
+    q.setAttribute("aria-label", hint);
 
     var frag = document.createDocumentFragment();
     items = rows.map(function (ex) {
@@ -387,9 +457,29 @@
     list.appendChild(frag);
 
     showStale(result);
+    showMap();
     state.hidden = true;
     page.hidden = false;
     apply();
+  }
+
+  /* ---------------------- 会場図 ----------------------
+     押して開いたときに、はじめて画像を読み込む（見ない人の通信量を増やさない）。
+     画像を押すと、画像だけを別の画面で開く（指で拡大して見られる）。 */
+  var mapReady = false;
+  function showMap() {
+    var box = $("map");
+    // このサイトの中の画像だけ（"/" 1つで始まる場所。"//" で始まるものは、よそのサイトを指す）。
+    var ok = /^\/(?!\/)[A-Za-z0-9_\-./]+\.(?:png|jpe?g|webp|svg)$/.test(MAP_IMAGE);
+    box.hidden = !ok;
+    if (!ok || mapReady) return;
+    mapReady = true;
+    $("mapLink").href = MAP_IMAGE;
+    box.addEventListener("toggle", function () {
+      if (!box.open) return;
+      if (!$("mapImg").getAttribute("src")) $("mapImg").src = MAP_IMAGE;
+      track("ExhibitorsMapOpen");
+    });
   }
 
   /* ---------------------- 読み込み ---------------------- */
@@ -422,7 +512,24 @@
     clearTimeout(typing);
     typing = setTimeout(function () { apply(); track("ExhibitorsFilter", { kind: "search" }); }, 150);
   });
-  genre.addEventListener("change", function () { apply(); track("ExhibitorsFilter", { kind: "genre" }); });
+  cats.addEventListener("click", function (e) {
+    var b = e.target.closest ? e.target.closest(".chip") : null;
+    if (!b) return;
+    var v = b.getAttribute("data-value");
+    pickedCat = v === pickedCat ? "" : v;   // 選んでいるものをもう一度押すと「すべて」に戻る
+    paintChips();
+    apply();
+    track("ExhibitorsFilter", { kind: "category" });
+  });
+  genres.addEventListener("click", function (e) {
+    var b = e.target.closest ? e.target.closest(".chip") : null;
+    if (!b) return;
+    var v = b.getAttribute("data-value"), at = pickedGenres.indexOf(v);
+    if (at === -1) pickedGenres.push(v); else pickedGenres.splice(at, 1);
+    paintChips();
+    apply();
+    track("ExhibitorsFilter", { kind: "genre" });
+  });
   reserve.addEventListener("change", function () { apply(); track("ExhibitorsFilter", { kind: "reserve" }); });
   $("filter").addEventListener("submit", function (e) {
     e.preventDefault();
@@ -455,7 +562,8 @@
 
   /* ---------------------- 計測 ----------------------
      このページに来た人         = PageView
-     探す機能を使った人         = ExhibitorsFilter（kind: search / genre / reserve）
+     探す機能を使った人         = ExhibitorsFilter（kind: search / category / genre / reserve）
+     会場図を開いた人           = ExhibitorsMapOpen
      自己紹介を開いた人         = ExhibitorsIntroOpen
      「探すへ戻る」を押した人   = ExhibitorsBackToFilter
      出展者のリンクを押した人   = ExhibitorsOutbound（kind: Instagram など。出展名は送らない）

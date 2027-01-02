@@ -633,15 +633,15 @@ mark, .h2 span {
 .ex-event { font-size: 13.5px; line-height: 1.7; margin-top: 6px; }
 .ex-event [data-event="place"] { word-break: keep-all; overflow-wrap: anywhere; }
 
-/* 探す：名前・メニューの言葉、事前予約できるか、相談したいこと */
+/* 探す：名前・メニューの言葉、出展カテゴリ、相談したいこと、事前予約できるか */
 .ex-filter {
   margin-top: 14px;
-  padding: 12px;
+  padding: 12px 10px;   /* 横を詰めて、ボタンが1段でも少なく収まるようにする */
   background: var(--white);
   border: 3px solid var(--kon);
   border-radius: 14px;
 }
-.ex-q, .ex-genre {
+.ex-q {
   display: block;
   width: 100%;
   margin: 0;
@@ -657,18 +657,33 @@ mark, .h2 span {
 }
 .ex-q { height: 48px; padding: 0 12px; }
 .ex-q::placeholder { color: var(--muted); opacity: 1; }
-.ex-q:focus-visible, .ex-genre:focus-visible { outline: 3px solid var(--ki); outline-offset: 1px; }
-.ex-genre {
-  height: 46px;
-  margin-top: 8px;
-  padding: 0 34px 0 12px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%231f2a44' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 12px center;
-  background-size: 12px 8px;
+.ex-q:focus-visible { outline: 3px solid var(--ki); outline-offset: 1px; }
+
+/* 押して選ぶボタン（出展カテゴリ・相談したいこと）。選んでいるものは紺で塗る。
+   太さは選ぶ前後で変えない（変えると幅が変わり、並びが動くため）。 */
+.ex-group { margin-top: 12px; }
+.ex-group-label { font-size: 12.5px; font-weight: 900; line-height: 1.5; color: var(--aka); }
+.ex-group-label small { margin-left: 8px; font-size: 11.5px; font-weight: 500; color: var(--muted); }
+.ex-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chip {
+  min-height: 40px;
+  margin: 0;
+  padding: 7px 10px 6px;
+  background: var(--cream);
+  border: 2px solid var(--kon);
+  border-radius: 999px;
+  color: var(--kon);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
+.chip[aria-pressed="true"] { background: var(--kon); color: var(--white); }
+.chip:focus-visible { outline: 3px solid var(--aka); outline-offset: 2px; }
 /* 事前予約できる出展者だけにする。四角に印が付く。 */
-.ex-check { display: flex; align-items: center; gap: 10px; margin-top: 8px; min-height: 44px; font-size: 15.5px; font-weight: 900; line-height: 1.5; cursor: pointer; }
+.ex-check { display: flex; align-items: center; gap: 10px; margin-top: 10px; min-height: 44px; font-size: 15.5px; font-weight: 900; line-height: 1.5; cursor: pointer; }
 .ex-check input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .ex-check span::before {
   content: "";
@@ -690,6 +705,18 @@ mark, .h2 span {
 .ex-clear { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 13.5px; font-weight: 500; text-decoration: underline; cursor: pointer; }
 .ex-stale { font-size: 12.5px; line-height: 1.6; color: var(--muted); margin-top: 4px; }
 
+/* 会場図（押して開く）。画像の場所を書いたときだけ出る（exhibitors/script.js の MAP_IMAGE）。 */
+.ex-map { margin-top: 14px; background: var(--white); border: 3px solid var(--kon); border-radius: 14px; }
+.ex-map[hidden] { display: none; }
+.ex-map > summary { display: flex; justify-content: space-between; align-items: center; padding: 11px 14px 10px; font-size: 15.5px; font-weight: 900; line-height: 1.5; cursor: pointer; list-style: none; }
+.ex-map > summary::-webkit-details-marker { display: none; }
+.ex-map > summary::after { content: "＋"; }
+.ex-map[open] > summary::after { content: "－"; }
+.ex-map > summary:focus-visible { outline: 3px solid var(--aka); outline-offset: 2px; border-radius: 10px; }
+.ex-map a { display: block; margin: 0 12px; }
+.ex-map img { display: block; width: 100%; height: auto; min-height: 120px; background: var(--cream); border: 2px solid var(--kon); }
+.ex-map-note { padding: 6px 14px 12px; font-size: 12.5px; line-height: 1.6; color: var(--muted); }
+
 /* 一覧：1件ごとに写真・名前・一言PR・メニュー・リンク。点線で区切る。
    画面の外にある分は、近づくまで描かない（長い一覧でも最初の表示を軽くするため）。 */
 .ex-list { margin-top: 8px; border-top: 2px dashed var(--dash); }
@@ -703,6 +730,27 @@ mark, .h2 span {
   font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif;
   overflow-wrap: anywhere;
 }
+
+/* 1件の一番上：席番号の札と、出展カテゴリ。どちらもないときは、この段ごと出さない。 */
+.ex-top { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 12px; }
+.ex-cat { font-size: 12.5px; font-weight: 900; line-height: 1.5; }
+
+/* 席番号の札。会場図の番号と同じもの。申込シートに席番号が入った出展者にだけ付く。 */
+.ex-no {
+  display: inline-block;
+  margin: 0 0 2px 4px;   /* 傾けた角が左へはみ出す分 */
+  padding: 1px 12px 0;
+  background: var(--ki);
+  border: 3px solid var(--kon);
+  border-radius: 8px;
+  box-shadow: 3px 3px 0 var(--kon);
+  font-size: 21px;
+  font-weight: 900;
+  line-height: 1.5;
+  transform: rotate(-1.5deg);
+  overflow-wrap: anywhere;
+}
+.ex-no small { margin-right: 7px; font-size: 12px; font-weight: 900; }
 
 /* 上の段：写真と、名前・一言PR。写真がないときは、文字が幅いっぱいになる。 */
 .ex-head { display: flex; align-items: flex-start; gap: 16px; }
@@ -808,9 +856,10 @@ mark, .h2 span {
   .ex-round { font-size: 13px; }
   .ex-event { font-size: 13px; line-height: 1.6; margin-top: 4px; }
   .ex-filter { margin-top: 10px; padding: 10px; }
-  .ex-q, .ex-genre { height: 44px; }
-  .ex-genre { margin-top: 6px; }
-  .ex-check { margin-top: 4px; min-height: 40px; }
+  .ex-q { height: 44px; }
+  .ex-group { margin-top: 8px; }
+  .chip { min-height: 36px; padding: 5px 11px 4px; font-size: 13.5px; }
+  .ex-check { margin-top: 6px; min-height: 40px; }
   .ex-count { margin-top: 10px; }
 }
 
@@ -824,8 +873,19 @@ mark, .h2 span {
 
   /* 左に「探す」を置いたまま、右の一覧を読む。一覧は1列のまま（文章を読む幅を保つため）。 */
   .ex-page { display: grid; grid-template-columns: 320px minmax(0, 680px); column-gap: 64px; align-items: start; margin-top: 28px; }
-  .ex-side { position: sticky; top: 20px; }
+  /* 窓の背が低いときは、「探す」の中だけを動かせるようにする（ボタンが画面の下へ切れないように）。 */
+  .ex-side { position: sticky; top: 20px; max-height: calc(100vh - 40px); overflow-y: auto; overscroll-behavior: contain; }
   .ex-filter { margin-top: 0; padding: 16px; }
+  .ex-group { margin-top: 14px; }
+  .ex-group-label { font-size: 13px; }
+  .ex-map { margin: 0 0 20px; }
+  .ex-map > summary { font-size: 16.5px; padding: 13px 18px 12px; }
+  .ex-map a { margin: 0 16px; }
+  .ex-map-note { padding: 8px 18px 14px; font-size: 13.5px; }
+  .ex-top { margin-bottom: 14px; }
+  .ex-no { font-size: 24px; }
+  .ex-no small { font-size: 13px; }
+  .ex-cat { font-size: 13.5px; }
   .ex-count { font-size: 15px; }
   .ex-list { margin-top: 0; }
   .ex { padding: 26px 0 28px; contain-intrinsic-size: auto 360px; }

@@ -12,7 +12,9 @@ import { getGasJson, postToGas, postToGasAsOwner, readGasAsOwner } from './gas.j
 import {
     deleteGoogleToken, getGoogleUserAccessToken, loadGoogleToken, revokeGoogleToken, saveGoogleToken
 } from './google-token.js';
-import { copyQueuedExhibitorPhotos, isQuietTick, planExhibitorPhotos } from './exhibitor-photos.js';
+import {
+    PHOTO_ROUTE, copyQueuedExhibitorPhotos, handleExhibitorPhoto, isQuietTick, planExhibitorPhotos
+} from './exhibitor-photos.js';
 
 export default {
     async fetch(request, env, ctx) {
@@ -61,6 +63,11 @@ export default {
         // 申込フォームのスライドプレビュー用の背景画像
         if (url.pathname === '/api/public/slide-background' && request.method === 'GET') {
             return handleSlideBackground(request, env, corsHeaders, url, ctx);
+        }
+
+        // 出展者紹介に出す写真（公開用の写し）。GETとHEADの扱いは中で決める
+        if (url.pathname.startsWith(PHOTO_ROUTE)) {
+            return handleExhibitorPhoto(request, env, url);
         }
 
         // 公開用確認データ取得API
@@ -2445,7 +2452,7 @@ async function buildPublicExhibitorPayload(env, url) {
         try {
             const current = (await configPromise).currentSpreadsheetId;
             if (spreadsheetId && spreadsheetId !== current) return null;
-            return await planExhibitorPhotos(env, current);
+            return await planExhibitorPhotos(env, current, url.origin);
         } catch (e) {
             console.error('Exhibitor photos plan failed:', e.message);
             return null;
@@ -2484,7 +2491,7 @@ async function buildPublicExhibitorPayload(env, url) {
             .replace(/[ 　\-_.\(\)（）!！?？｜|\/／\\＼:：*＊"＂”<＜>＞]/g, "")
             .toLowerCase();
 
-        // 公開用に写してある写真のURL。Driveの写真のURL（photoUrl）は渡さない
+        // 公開用に写してある写真を返すURL。Driveの写真のURL（photoUrl）は渡さない
         const photo = photos ? photos.urlFor(ex) : null;
 
         return {
@@ -2499,7 +2506,10 @@ async function buildPublicExhibitorPayload(env, url) {
             introImageId: imageMap[normalizedName] || strippedImageMap[normalizedName] || null,
             seatNumber: ex.seatNumber,
             advanceReservation: ex.advanceReservation, // 事前予約の有無（AK列）
-            specialtyGenres: ex.specialtyGenres // 取扱いジャンル（AJ列＝得意ジャンル）
+            specialtyGenres: ex.specialtyGenres, // 取扱いジャンル（AJ列＝得意ジャンル）
+            // 出展カテゴリ（占い・スピリチュアル／ボディケア・美容／物販／飲食）。出展者紹介の絞り込み用。
+            // GASが古いあいだは届かないので、そのときは項目ごと付けない
+            ...(ex.category ? { category: ex.category } : {})
         };
     });
 

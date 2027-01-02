@@ -25,6 +25,7 @@ const ROW = {
     '座席番号': 'A-01', '申込日時': '2026/11/01 10:00:00', '氏名': '山田花子', 'フリガナ': 'ヤマダハナコ',
     'メールアドレス': 'hanako@example.com', '電話番号': '09012345678', '郵便番号': '1000001', '住所': '東京都千代田区1-1',
     '出展名': '癒しの花', '出展メニュー': 'アロマ', '自己紹介': 'よろしくお願いします', '出展ブース': BOOTH,
+    '出展カテゴリ': 'ボディケア・美容',
     'プロフィール写真': 'https://lh3.googleusercontent.com/d/PHOTO-ID'
 };
 // 出展名・メニューなどは内容確認ページに出しているもの。それ以外が外へ出たら失敗にする。
@@ -105,6 +106,13 @@ test('URLを直接開いても、出展者一覧に氏名・メールアドレ�
     assert.equal(exhibitor.menuName, 'アロマ');
     assert.equal(exhibitor.seatNumber, 'A-01');
     assert.equal(exhibitor.submittedAt, undefined);
+    // 出展者紹介でカテゴリごとに絞るための項目（申込フォームで選ぶ4種類のどれか）
+    assert.equal(exhibitor.category, 'ボディケア・美容');
+    // 返す項目は、決めたものだけ。項目を足すときは、出展者本人以外に見えてよいかを確かめてから、ここも直す
+    assert.deepEqual(Object.keys(exhibitor).sort(), [
+        'advanceReservation', 'category', 'exhibitorName', 'id', 'menuName', 'seatNumber',
+        'selfIntro', 'shortPR', 'snsLinks', 'specialtyGenres'
+    ]);
 });
 
 test('氏名・メールアドレス入りの一覧は、所有者のトークンがあるときだけ返す', () => {

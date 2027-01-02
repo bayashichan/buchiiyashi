@@ -3,8 +3,11 @@
  *
  * 申込時の写真は、Driveに「氏名.jpg」という名前で保存している。ファイルIDが分かると
  * ファイル名から氏名が分かるので、Driveの写真のURL（photoUrl）は公開側へ出せない。
- * そこで、写真の中身だけを、もとのファイルをたどれない名前でR2（公開URL付き）へ写し、
- * 出展者紹介には、その写しのURLだけを渡す。
+ * そこで、写真の中身だけを、もとのファイルをたどれない名前でR2へ写し、
+ * 出展者紹介には、その写しをこのWorkerから返すURL（/api/public/exhibitor-photo/…）だけを渡す。
+ *
+ * R2の公開URL（r2.dev）は使わない。2027年1月に確かめたとき、設定にある公開URLからは
+ * どのファイルも読めなかった。Workerから返せば、バケットを公開にしなくて済む。
  *
  * - 写しの名前は、ファイルIDのハッシュ。名前からファイルIDは割り出せない。
  * - 写すのは、管理画面で設定した申込シートの、いま一覧に載っている出展者の写真だけ。
@@ -17,13 +20,21 @@
  *      まだ写していない写真は、順番待ち（D1）に入れる。
  *   2. 定期実行（copyQueuedExhibitorPhotos）
  *      順番待ちから少しずつ取り出し、縮めた写真をR2へ置く。
+ *   3. 写真の入口（handleExhibitorPhoto）
+ *      出展者紹介のページが、写しを1枚ずつ読む。写しの置き場所のほかは返さない。
  *
- * 順番待ちにはDriveのファイルIDが入る。R2は公開URLが付いているので置かず、D1に置く。
+ * 順番待ちにはDriveのファイルIDが入る。R2には置かず、D1に置く。
+ *
+ * 無料プランの目安：写真は1枚読むごとにWorkerを1回呼ぶ（1日10万回まで）。
+ * 見る人の端末が1年覚えるので、同じ人が2回目に見るときは呼ばない。
  */
 
 import { readGasAsOwner } from './gas.js';
 
 const PHOTO_PREFIX = 'exhibitor-photos/';
+// 写しを返す入口。このあとに「シートごとの置き場所（16桁）/写しの名前（40桁）」が続く
+export const PHOTO_ROUTE = '/api/public/exhibitor-photo/';
+const PHOTO_PATH = /^\/api\/public\/exhibitor-photo\/([0-9a-f]{16})\/([0-9a-f]{40})$/;
 
 // 1回の定期実行で写す枚数と、外部を呼んでよい回数。
 // 無料プランは1回の実行で外部を呼べるのが50回までなので、余裕を残す。
@@ -102,13 +113,15 @@ const NO_PHOTOS = { urlFor: () => null, settle: async () => {} };
 /**
  * 公開用の一覧に付ける写真を決める。
  *
+ * origin は、このWorkerが呼ばれたときのURLの先頭（https://….workers.dev）。
+ *
  * 返すもの
- *   urlFor(exhibitor) : その出展者の写しのURL。まだ写していない・写真がないときは null
+ *   urlFor(exhibitor) : その出展者の写しを返すURL。まだ写していない・写真がないときは null
  *   settle()          : まだ写していない写真を順番待ちに入れ、要らなくなった写しを消す。
  *                       一覧を返したあと、裏で呼ぶ。
  */
-export async function planExhibitorPhotos(env, spreadsheetId) {
-    if (!spreadsheetId || !env.R2_BUCKET || !env.R2_PUBLIC_URL) return NO_PHOTOS;
+export async function planExhibitorPhotos(env, spreadsheetId, origin) {
+    if (!spreadsheetId || !env.R2_BUCKET || !/^https:\/\/[^/]+$/.test(origin || '')) return NO_PHOTOS;
 
     // 写真のURLは公開用の一覧には入っていない。所有アカウントの権限で、管理画面用の一覧から読む
     const data = await readGasAsOwner(env, { action: 'get_exhibitors', spreadsheetId });
@@ -126,7 +139,8 @@ export async function planExhibitorPhotos(env, spreadsheetId) {
     }));
 
     const existing = await listKeys(env.R2_BUCKET, prefix);
-    const base = env.R2_PUBLIC_URL.replace(/\/+$/, '');
+    // 置き場所の名前（exhibitor-photos/…）を、入口のURL（/api/public/exhibitor-photo/…）に読み替える
+    const base = `${origin}${PHOTO_ROUTE}`;
 
     return {
         urlFor(exhibitor) {
@@ -134,7 +148,7 @@ export async function planExhibitorPhotos(env, spreadsheetId) {
             // 2つの一覧は別々に読むので、そのあいだに行が動くと別の人を指してしまう。
             // 出展名まで同じときだけ付ける
             if (!row || row.name !== String(exhibitor.exhibitorName || '')) return null;
-            return existing.has(row.key) ? `${base}/${row.key}` : null;
+            return existing.has(row.key) ? `${base}${row.key.slice(PHOTO_PREFIX.length)}` : null;
         },
 
         async settle() {
@@ -273,6 +287,42 @@ function base64ToBytes(base64) {
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
     return bytes;
+}
+
+/**
+ * 写しを1枚返す（出展者紹介のページが <img> で読む）。
+ *
+ * 返すのは、写しの置き場所（exhibitor-photos/）にある画像だけ。
+ * URLの形を決めた桁数の16進数に限っているので、バケットのほかのファイルは名前を指定できない。
+ */
+export async function handleExhibitorPhoto(request, env, url) {
+    const notFound = () => new Response('Not Found', {
+        status: 404,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }
+    });
+
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+        return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
+    }
+    const found = PHOTO_PATH.exec(url.pathname);
+    if (!found || !env.R2_BUCKET) return notFound();
+
+    const object = await env.R2_BUCKET.get(`${PHOTO_PREFIX}${found[1]}/${found[2]}`);
+    if (!object) return notFound();
+
+    const contentType = (object.httpMetadata && object.httpMetadata.contentType) || '';
+    if (!PHOTO_TYPES.includes(contentType)) return notFound();
+
+    const headers = {
+        'Content-Type': contentType,
+        // 写真を替えると写しの名前も変わる。同じURLの中身は変わらないので、端末に長く覚えてもらう
+        // （2回目からはWorkerを呼ばない）
+        'Cache-Control': 'public, max-age=31536000, immutable',
+        'X-Content-Type-Options': 'nosniff',
+        'Access-Control-Allow-Origin': '*'
+    };
+    if (object.size !== undefined) headers['Content-Length'] = String(object.size);
+    return new Response(request.method === 'HEAD' ? null : object.body, { headers });
 }
 
 /**

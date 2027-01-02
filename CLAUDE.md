@@ -40,6 +40,9 @@ Apps Script エディタへの貼り付けや clasp は使わない。
 - GETの `get_exhibitors` は内容確認ページ用で、`PUBLIC_EXHIBITOR_FIELDS` の項目だけを返す。
 - 出展者紹介（`/exhibitors/`）に出す写真は、Workerが別の名前でR2へ写したものだけ（`worker/src/exhibitor-photos.js`）。
   写しの名前はファイルIDのハッシュにして、名前からもとのファイルをたどれないようにする。
+  ページへは、Workerの `/api/public/exhibitor-photo/` から返す。この入口は、写しの置き場所のほかのファイルを返さない。
+  R2の公開URL（`R2_PUBLIC_URL`）からは、2027年1月に確かめたとき何も読めなかったので、写真には使わない。
   DriveのファイルIDが入る順番待ちはD1に置く。写す対象は、管理画面で設定した申込シートの、いま一覧に載っている出展者だけ。
 - Google連携のトークンはD1（`worker/src/google-token.js`）に置く。R2は公開URLが付いているので、秘密の値を置かない。
+- 出展者紹介に載せる会場図（`exhibitors/script.js` の `MAP_IMAGE`）は、出展名と席番号だけの図にする。氏名が入った図は置かない。
 - 確かめるテストは `worker/test/personal-data.test.mjs` と `worker/test/exhibitor-photos.test.mjs`。
