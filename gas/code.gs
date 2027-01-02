@@ -504,6 +504,7 @@ function getExhibitorList(spreadsheetId) {
       photoUrl: getColIndex(['プロフィール写真']),
       sns: getColIndex(['SNS']),
       specialtyGenres: getColIndex(['得意ジャンル']),
+      category: getColIndex(['出展カテゴリ']),
       exhibitorNameSlide: getColIndex(['スライド用出展名'])
     };
     
@@ -543,6 +544,7 @@ function getExhibitorList(spreadsheetId) {
         photoUrl: getCell(row, idx.photoUrl),
         snsLinks: parseSnsLinks(getCell(row, idx.sns)),
         specialtyGenres: getCell(row, idx.specialtyGenres),
+        category: getCell(row, idx.category),
         exhibitorNameSlide: getCell(row, idx.exhibitorNameSlide)
       });
     }
@@ -571,9 +573,10 @@ function getExhibitorListForAdmin(params) {
 // 誰でも見られる一覧に載せてよい項目（内容確認ページに出すもの）。
 // 項目を足すときは、出展者本人以外に見えてよいものかを確かめること。
 // 写真のURL（photoUrl）は入れない。申込時の写真は「氏名.jpg」という名前でDriveに保存しているので、ファイルIDから氏名が分かる
+// 出展カテゴリ（category）は、出展者紹介でカテゴリごとに絞るために出す（申込フォームで選ぶ4種類のどれか）。
 const PUBLIC_EXHIBITOR_FIELDS = [
   'id', 'seatNumber', 'exhibitorName', 'menuName', 'advanceReservation', 'selfIntro',
-  'shortPR', 'snsLinks', 'specialtyGenres'
+  'shortPR', 'snsLinks', 'specialtyGenres', 'category'
 ];
 
 /** 公開してよい項目だけの出展者一覧。氏名・メールアドレス・申込日時などは入れない */

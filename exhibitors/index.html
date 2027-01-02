@@ -93,12 +93,16 @@
       <!-- ================= 探す ================= -->
       <div class="ex-side">
         <form class="ex-filter" id="filter" role="search">
-          <label class="vh" for="q">出展名・メニューで探す</label>
-          <input class="ex-q" id="q" type="search" placeholder="出展名・メニューで探す" autocomplete="off" enterkeyhint="search">
-          <label class="vh" for="genre">相談したいこと</label>
-          <select class="ex-genre" id="genre">
-            <option value="">相談したいこと：すべて</option>
-          </select>
+          <input class="ex-q" id="q" type="search" placeholder="出展名・メニューで探す" aria-label="出展名・メニューで探す" autocomplete="off" enterkeyhint="search">
+          <!-- 押して選ぶボタン。中身は script.js が、データにある言葉だけで作る。 -->
+          <div class="ex-group" id="catGroup" role="group" aria-labelledby="catLabel" hidden>
+            <p class="ex-group-label" id="catLabel">出展カテゴリ</p>
+            <div class="ex-chips" id="cats"></div>
+          </div>
+          <div class="ex-group" id="genreGroup" role="group" aria-labelledby="genreLabel" hidden>
+            <p class="ex-group-label" id="genreLabel">相談したいこと<small>いくつでも選べます</small></p>
+            <div class="ex-chips" id="genres"></div>
+          </div>
           <label class="ex-check"><input type="checkbox" id="reserve"><span>事前予約できる出展者だけ</span></label>
         </form>
         <p class="ex-count"><span id="count" role="status"></span><button class="ex-clear" id="clear" type="button" hidden>絞り込みを外す</button></p>
@@ -108,6 +112,12 @@
       <!-- ================= 一覧 =================
            1件ずつ script.js が作る。写真・名前・一言PR・メニュー・リンクは、押さなくても見える。 -->
       <div class="ex-main">
+        <!-- 会場図。script.js の MAP_IMAGE に画像の場所を書いたときだけ出る。 -->
+        <details class="ex-map" id="map" hidden>
+          <summary>会場図を見る</summary>
+          <a id="mapLink" target="_blank" rel="noopener"><img id="mapImg" alt="会場図（席番号の配置）"></a>
+          <p class="ex-map-note">図を押すと、大きく開きます。</p>
+        </details>
         <div class="ex-list" id="list"></div>
         <div class="ex-empty" id="empty" hidden>
           <b>見つかりませんでした</b>

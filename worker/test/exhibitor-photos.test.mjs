@@ -5,7 +5,7 @@
  *
  * 申込時の写真はDriveに「氏名.jpg」という名前で保存しているので、ファイルIDが分かると氏名が分かる。
  * 出展者紹介に写真を出しても、ファイルIDと氏名が公開側（一覧・控え・R2）へ出ないこと、
- * 一覧から外れた出展者の写真が残らないことを確かめる。
+ * 一覧から外れた出展者の写真が残らないこと、写真の入口がバケットのほかのファイルを返さないことを確かめる。
  */
 
 import { test, beforeEach, afterEach } from 'node:test';
@@ -21,7 +21,10 @@ const { copyQueuedExhibitorPhotos, driveFileIdOf, isQuietTick, photoObjectKey, p
 
 const CORS = { 'Access-Control-Allow-Origin': '*' };
 const GAS_URL = 'https://script.google.com/macros/s/dummy/exec';
-const PUBLIC_URL = 'https://pub-test.r2.dev';
+// 写しは、このWorkerの入口から返す（R2の公開URLは使わない）
+const ORIGIN = 'https://worker.example.com';
+const PHOTO_URL = `${ORIGIN}/api/public/exhibitor-photo/`;
+const urlOf = key => PHOTO_URL + key.slice('exhibitor-photos/'.length);
 const realFetch = globalThis.fetch;
 
 // DriveのファイルIDは33文字ほどの英数字
@@ -32,14 +35,15 @@ const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
 const HANA = {
     id: 1, seatNumber: '', submittedAt: '2026/12/01', name: '山田 花子', email: 'hanako@example.com',
     exhibitorName: '花の店', menuName: '占い', advanceReservation: '可', selfIntro: 'はじめまして', shortPR: 'PR',
-    photoUrl: `https://lh3.googleusercontent.com/d/${FILE_HANA}`, snsLinks: [], specialtyGenres: ''
+    photoUrl: `https://lh3.googleusercontent.com/d/${FILE_HANA}`, snsLinks: [], specialtyGenres: '',
+    category: '占い・スピリチュアル'
 };
 const TSUKI = {
     ...HANA, id: 2, name: '月野 うさ子', email: 'usako@example.com', exhibitorName: '月の庭',
     photoUrl: `https://lh3.googleusercontent.com/d/${FILE_TSUKI}`
 };
 const PUBLIC_FIELDS = ['id', 'seatNumber', 'exhibitorName', 'menuName', 'advanceReservation', 'selfIntro',
-    'shortPR', 'snsLinks', 'specialtyGenres'];
+    'shortPR', 'snsLinks', 'specialtyGenres', 'category'];
 const openFields = row => Object.fromEntries(PUBLIC_FIELDS.map(field => [field, row[field]]));
 
 /** D1 と同じ呼び方ができる、手元の SQLite */
@@ -62,12 +66,21 @@ function fakeD1() {
     };
 }
 
-/** 公開URL付きのR2。中身と、置いたときの設定を覚えておく */
+/** R2。中身と、置いたときの設定を覚えておく */
 function fakeR2() {
     const store = new Map();
     return {
         store,
-        get: async key => (store.has(key) ? { text: async () => String(store.get(key).body) } : null),
+        get: async key => {
+            if (!store.has(key)) return null;
+            const { body, options } = store.get(key);
+            return {
+                body,
+                size: body.byteLength ?? String(body).length,
+                httpMetadata: (options && options.httpMetadata) || {},
+                text: async () => String(body)
+            };
+        },
         put: async (key, body, options) => { store.set(key, { body, options }); },
         delete: async key => { store.delete(key); },
         list: async ({ prefix = '' } = {}) => ({
@@ -87,7 +100,8 @@ beforeEach(() => {
     env = {
         GAS_URL, GITHUB_REPO: 'owner/repo', GITHUB_TOKEN: 'token',
         GOOGLE_OAUTH_CLIENT_ID: 'id', GOOGLE_OAUTH_CLIENT_SECRET: 'secret',
-        R2_BUCKET: fakeR2(), R2_PUBLIC_URL: PUBLIC_URL, TICKETS_DB: fakeD1()
+        // R2の公開URLは設定にあっても使わない（どのファイルも読めなかったため）
+        R2_BUCKET: fakeR2(), R2_PUBLIC_URL: 'https://pub-unused.r2.dev', TICKETS_DB: fakeD1()
     };
     // Google連携は済んでいる（控えはR2の古い場所にあっても読める。読むとD1へ移る）
     env.R2_BUCKET.store.set('config/google-oauth.json', { body: '{"refresh_token":"refresh"}' });
@@ -156,8 +170,8 @@ test('写したあとは、写しのURLだけが一覧に入る。Driveのファ
     const body = await readPublicList();
 
     assert.deepEqual(body.exhibitors.map(ex => ex.photo), [
-        `${PUBLIC_URL}/${await keyOf(FILE_HANA)}`,
-        `${PUBLIC_URL}/${await keyOf(FILE_TSUKI)}`
+        urlOf(await keyOf(FILE_HANA)),
+        urlOf(await keyOf(FILE_TSUKI))
     ]);
     assert.deepEqual(Object.keys(body.exhibitors[0]).sort(), [...PUBLIC_FIELDS, 'introImageId', 'photo'].sort());
 
@@ -355,7 +369,7 @@ test('写真を替えると、新しい写真を写し、前の写しは消す',
     const body = await readPublicList();
 
     assert.deepEqual(photoKeys().sort(), [await keyOf(replaced), await keyOf(FILE_TSUKI)].sort());
-    assert.equal(body.exhibitors[0].photo, `${PUBLIC_URL}/${await keyOf(replaced)}`);
+    assert.equal(body.exhibitors[0].photo, urlOf(await keyOf(replaced)));
 });
 
 test('一覧の写真が1枚も読めなかったときは、写しを消さない（読み違いで全部消さない）', async () => {
@@ -378,6 +392,126 @@ test('ほかの置き場所のもの（控え・SNS投稿の画像・前の開�
     await readPublicList();
 
     others.forEach(key => assert.ok(env.R2_BUCKET.store.has(key), key));
+});
+
+// ============================================================
+// 出展者紹介に渡す項目
+// ============================================================
+
+test('公開用の一覧に入るのは、決めた項目だけ。出展カテゴリと席番号は、そのまま渡す', async () => {
+    rows = [{ ...HANA, seatNumber: 'A-12' }, { ...TSUKI, category: '物販' }];
+    await readPublicList();
+    await copyQueuedExhibitorPhotos(env);
+
+    const body = await readPublicList('?nocache=1');
+
+    assert.deepEqual(body.exhibitors.map(ex => [ex.exhibitorName, ex.category, ex.seatNumber]),
+        [['花の店', '占い・スピリチュアル', 'A-12'], ['月の庭', '物販', '']]);
+    assert.deepEqual(Object.keys(body.exhibitors[0]).sort(), [
+        'advanceReservation', 'category', 'exhibitorName', 'id', 'introImageId', 'menuName', 'photo',
+        'seatNumber', 'selfIntro', 'shortPR', 'snsLinks', 'specialtyGenres'
+    ]);
+});
+
+test('GASが古くて出展カテゴリが届かないあいだは、項目ごと付けない（ページはカテゴリのボタンを出さない）', async () => {
+    rows = [{ ...HANA, category: undefined }, { ...TSUKI, category: '' }];
+
+    const body = await readPublicList();
+
+    body.exhibitors.forEach(ex => assert.ok(!('category' in ex), ex.exhibitorName));
+});
+
+// ============================================================
+// 写真の入口（出展者紹介のページが写しを読むところ）
+// ============================================================
+
+const ask = (path, init) => worker.fetch(new Request(ORIGIN + path, init), env, { waitUntil() {} });
+
+test('一覧に入った写真のURLを開くと、写した写真が返る。端末に長く覚えてもらう設定が付く', async () => {
+    await readPublicList();
+    await copyQueuedExhibitorPhotos(env);
+    const body = await readPublicList('?nocache=1');
+    const photoUrl = new URL(body.exhibitors[0].photo);
+    assert.equal(photoUrl.origin, ORIGIN, 'R2の公開URLではなく、このWorkerの入口を指す');
+
+    const res = await ask(photoUrl.pathname);
+
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('Content-Type'), 'image/jpeg');
+    assert.equal(res.headers.get('Cache-Control'), 'public, max-age=31536000, immutable');
+    assert.equal(res.headers.get('X-Content-Type-Options'), 'nosniff');
+    assert.deepEqual(new Uint8Array(await res.arrayBuffer()), JPEG);
+
+    const head = await ask(photoUrl.pathname, { method: 'HEAD' });
+    assert.equal(head.status, 200);
+    assert.equal((await head.arrayBuffer()).byteLength, 0);
+});
+
+test('写真の入口は、写しの置き場所のほかのファイルを返さない', async () => {
+    await readPublicList();
+    await copyQueuedExhibitorPhotos(env);
+    const key = await keyOf(FILE_HANA);
+    const [sheet, name] = key.slice('exhibitor-photos/'.length).split('/');
+    // バケットには、ほかの用途のファイルも入っている
+    env.R2_BUCKET.store.set('cache/exhibitor-data/default__default.json', { body: '{"secret":"x"}' });
+    env.R2_BUCKET.store.set('social/pending/job.json', { body: '{"secret":"x"}' });
+
+    const refused = [
+        '/api/public/exhibitor-photo/',
+        `/api/public/exhibitor-photo/${sheet}`,
+        `/api/public/exhibitor-photo/${sheet}/`,
+        `/api/public/exhibitor-photo/${sheet}/${name}/`,
+        `/api/public/exhibitor-photo/${sheet}/${name}.jpg`,
+        `/api/public/exhibitor-photo/${sheet}/${name.slice(0, 39)}`,
+        `/api/public/exhibitor-photo/${sheet}/${name.toUpperCase()}`,
+        `/api/public/exhibitor-photo/${sheet.slice(0, 15)}/${name}`,
+        '/api/public/exhibitor-photo/config/google-oauth.json',
+        '/api/public/exhibitor-photo/..%2F..%2Fconfig%2Fgoogle-oauth.json',
+        '/api/public/exhibitor-photo/%2e%2e/%2e%2e/config/google-oauth.json',
+        '/api/public/exhibitor-photo/../../cache/exhibitor-data/default__default.json',
+        `/api/public/exhibitor-photo/${'0'.repeat(16)}/${'0'.repeat(40)}`
+    ];
+    for (const path of refused) {
+        const res = await ask(path);
+        assert.notEqual(res.status, 200, path);
+        const text = await res.text();
+        assert.ok(!text.includes('secret') && !text.includes('refresh'), path);
+    }
+
+    // 正しい名前なら返る（上の断り方が、何でも断っているだけではないこと）
+    assert.equal((await ask(`/api/public/exhibitor-photo/${sheet}/${name}`)).status, 200);
+});
+
+test('写真の入口は、画像として置いたものだけを返す。読む以外の操作は受け付けない', async () => {
+    const prefix = await photoSheetPrefix('sheet-7');
+    const key = `${prefix}${'a'.repeat(40)}`;
+    const path = `/api/public/exhibitor-photo/${key.slice('exhibitor-photos/'.length)}`;
+
+    // 置き場所に、画像ではないものが紛れ込んでいても返さない
+    env.R2_BUCKET.store.set(key, { body: '<script>x</script>', options: { httpMetadata: { contentType: 'text/html' } } });
+    assert.equal((await ask(path)).status, 404);
+    env.R2_BUCKET.store.set(key, { body: 'x', options: {} });
+    assert.equal((await ask(path)).status, 404);
+
+    env.R2_BUCKET.store.set(key, { body: JPEG, options: { httpMetadata: { contentType: 'image/jpeg' } } });
+    assert.equal((await ask(path)).status, 200);
+    for (const method of ['POST', 'PUT', 'DELETE']) {
+        assert.equal((await ask(path, { method })).status, 405, method);
+    }
+    assert.ok(env.R2_BUCKET.store.has(key), '消されていない');
+});
+
+test('このWorkerのURLが分からないとき・R2がないときは、写真を付けない（一覧は出る）', async () => {
+    await readPublicList();
+    await copyQueuedExhibitorPhotos(env);
+    const { planExhibitorPhotos } = await import('../src/exhibitor-photos.js');
+
+    for (const origin of [undefined, '', 'http://worker.example.com', 'https://worker.example.com/x']) {
+        const plan = await planExhibitorPhotos(env, 'sheet-7', origin);
+        assert.equal(plan.urlFor(HANA), null, String(origin));
+    }
+    assert.equal((await planExhibitorPhotos({ ...env, R2_BUCKET: undefined }, 'sheet-7', ORIGIN)).urlFor(HANA), null);
+    assert.equal((await planExhibitorPhotos(env, 'sheet-7', ORIGIN)).urlFor(HANA), urlOf(await keyOf(FILE_HANA)));
 });
 
 // ============================================================
