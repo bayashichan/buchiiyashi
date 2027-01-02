@@ -8,8 +8,9 @@
      絞ったものを assets/fonts/ に置いてある。文章を大きく変えたら作り直す
      （tools/subset-fonts.py）。
    - 最初の画面で目が止まる場所は1つ（日時と会場の囲み）。太い文字を並べすぎない。
-   - 「元気」は、大きな日付・黄色いマーカーの見出し・貼ったように少し傾けた写真で出す。
-     傾けるのは写真と丸い札だけ。文字や囲みは傾けない。動きは足さない。
+   - 「元気」は、大きな日付・黄色いマーカーの見出し・白いふちを付けた写真で出す。
+     写真は傾けない（持ち主の指示。傾いた写真は、見る人を不安にさせる）。
+     傾けるのは「入場無料」の丸い札だけ。文字や囲みも傾けない。動きは足さない。
    - スマホの幅を基準に1列で組む。広い画面（900px以上）では2段にする。
    ===================================================================== */
 
@@ -267,15 +268,12 @@ mark, .h2 span {
 .text p + p { margin-top: 0.6em; }
 .note { font-size: 13.5px; line-height: 1.7; color: var(--muted); margin-top: 16px; }
 
-/* ---------- 写真（印刷した写真を貼ったように） ---------- */
+/* ---------- 写真（印刷した写真のように、白いふちを付ける。傾けない） ---------- */
 .print { border: 6px solid var(--white); box-shadow: 4px 4px 0 var(--kon); }
 .print img { width: 100%; }
 .about-photos { margin: 22px 4px 0; }
-.about-photos > .print { transform: rotate(-1.6deg); }
 .photos2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 18px; }
 .photos2 img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-width: 5px; box-shadow: 3px 3px 0 var(--kon); }
-.photos2 img:first-child { transform: rotate(1.4deg); }
-.photos2 img:last-child { transform: rotate(-1deg); }
 
 /* ---------- 人の紹介（ゲスト・主催） ---------- */
 .cards { display: grid; gap: 12px; }
@@ -422,7 +420,6 @@ mark, .h2 span {
   border-radius: 0;
   border: 6px solid var(--white);
   box-shadow: 4px 4px 0 var(--kon);
-  transform: rotate(-2deg);
 }
 /* 顔が右寄りの写真 */
 .guest-photo.pos-right { object-position: 94% top; }
@@ -488,7 +485,7 @@ mark, .h2 span {
   .hero-sub { font-size: 16px; margin-top: 5px; }
   .present { font-size: 15.5px; margin-top: 10px; }
   .hero .btn { margin-top: 20px; max-width: 460px; }
-  .hero-photo { transform: rotate(2deg); border-width: 10px; box-shadow: 7px 7px 0 var(--kon); }
+  .hero-photo { border-width: 10px; box-shadow: 7px 7px 0 var(--kon); }
 
   .btn { font-size: 21px; padding: 17px 16px 15px; }
   .btn small { font-size: 13.5px; }
