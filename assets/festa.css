@@ -99,20 +99,22 @@ b, strong { font-weight: 900; }
 /* ---------- 最初の画面 ---------- */
 .hero { padding-top: 22px; }
 
-.hero-top { display: flex; align-items: flex-start; gap: 10px; }
-.hero-title { width: 54%; }
-.hero-title img { width: 100%; }
+/* 上の段：筆文字のロゴは印として小さく置き、右に「入場無料」の丸。
+   イベント名は、この下に活字で大きく書く（筆文字のロゴは、初めての人には名前として読めないため）。 */
+.hero-top { display: flex; align-items: center; gap: 10px; }
+.hero-logo { width: 27%; }
+.hero-logo img { width: 100%; }
 
 /* 丸い札「入場無料」 */
 .badge {
   flex: none;
-  margin: 6px 0 0 auto;
-  width: 118px;
-  height: 118px;
+  margin: 0 4px 0 auto;
+  width: 90px;
+  height: 90px;
   border-radius: 50%;
   background: var(--aka);
   color: var(--white);
-  box-shadow: 4px 4px 0 var(--kon);
+  box-shadow: 3px 3px 0 var(--kon);
   transform: rotate(9deg);
   display: flex;
   flex-direction: column;
@@ -120,8 +122,8 @@ b, strong { font-weight: 900; }
   justify-content: center;
   font-weight: 900;
 }
-.badge b { font-size: 29px; letter-spacing: 0.06em; line-height: 1.12; }
-.badge span { font-size: 11px; line-height: 1.2; margin-top: 4px; }
+.badge b { font-size: 22px; letter-spacing: 0.06em; line-height: 1.12; }
+.badge span { font-size: 9.5px; line-height: 1.2; margin-top: 2px; }
 
 /* 黄色いマーカー。塗りは下4割だけ。 */
 mark, .h2 span {
@@ -192,12 +194,16 @@ mark, .h2 span {
 /* 会場名は空白のところで折り返す（「台東 / 館4階」のように切れないようにする）。 */
 .place [data-event="place"] { word-break: keep-all; overflow-wrap: anywhere; }
 
-/* ロゴのすぐ下：何のイベントかを大きく1行で。すぐ下に、中身を小さく1行で。
-   どちらも1行に収める（文字の大きさは画面の幅に合わせる）。文言を長くしたら、幅320pxで折り返さないか確かめる。 */
-.hero-what { font-size: clamp(17px, 5.7vw, 26px); font-weight: 900; line-height: 1.5; margin-top: 12px; white-space: nowrap; }
+/* イベント名（活字）。最初の画面でいちばん大きい文字。
+   スマホでは、本文の幅（画面の幅から左右の余白40pxを引いた幅）いっぱいに1行で収まる大きさにする。
+   「ぶち癒しフェスタ in 東京」は約10文字ぶんの幅なので、10.05で割っている。名前を変えたら、この数字も直す。 */
+.hero-name { font-size: min(calc((100vw - 40px) / 10.05), 44px); font-weight: 900; line-height: 1.25; margin-top: 8px; white-space: nowrap; }
+.hero-name small { font-size: 0.55em; font-weight: 900; margin-left: 0.35em; }
+
+/* イベント名のすぐ下：何のイベントかを、同じ幅いっぱいの1行で（15文字ぶん）。その下に、中身を小さく1行で。
+   文言を変えたら、文字数に合わせて割る数字を直し、幅320pxで折り返さないか確かめる。 */
+.hero-what { font-size: min(calc((100vw - 44px) / 15.1), 28px); font-weight: 900; line-height: 1.5; margin-top: 5px; white-space: nowrap; }
 .hero-what mark { padding: 0 1px; }
-/* 2行に分けて大きく見せるとき */
-.hero-what.is-2 { font-size: clamp(26px, 8.6vw, 40px); line-height: 1.32; }
 .hero-sub { font-size: clamp(11px, 3.45vw, 15px); line-height: 1.6; margin-top: 4px; white-space: nowrap; }
 .hero-sub b { font-weight: 900; }
 
@@ -233,10 +239,11 @@ mark, .h2 span {
 /* 背の低い画面（小さな端末、アプリ内ブラウザ）でも、最初の画面に診断のボタンまで入れる。 */
 @media (max-height: 700px) and (max-width: 899px) {
   .hero { padding-top: 12px; }
-  .hero-title { width: 40%; }
-  .badge { width: 92px; height: 92px; margin-top: 2px; }
-  .badge b { font-size: 22.5px; }
-  .badge span { font-size: 9.5px; margin-top: 2px; }
+  .hero-logo { width: 24%; }
+  .badge { width: 82px; height: 82px; }
+  .badge b { font-size: 20px; }
+  .badge span { font-size: 9px; }
+  .hero-name { margin-top: 5px; }
   .when { margin-top: 10px; padding: 7px 12px 8px; }
   .when-big { min-height: 54px; }
   .when-md { font-size: 56px; }
@@ -245,8 +252,7 @@ mark, .h2 span {
   .when-time { font-size: 19px; margin-top: 0; }
   .place { font-size: 13.5px; margin-top: 5px; padding-top: 6px; }
   .place small { font-size: 12.5px; }
-  .hero-what { margin-top: 6px; }
-  .hero-what.is-2 { font-size: clamp(24px, 7.7vw, 34px); line-height: 1.3; }
+  .hero-what { margin-top: 3px; }
   .hero-sub { margin-top: 2px; }
   .present { font-size: 13px; margin-top: 5px; }
   .hero .btn { margin-top: 12px; padding: 11px 12px 9px; font-size: 18px; }
@@ -384,9 +390,12 @@ mark, .h2 span {
    同じHTMLを入れる場所で見え方が決まる（/lp/ は ?g= で主役を入れ替える）。
    ===================================================================== */
 
-/* 一番上：ロゴと入場無料の丸 */
-.lp-top { display: flex; align-items: center; gap: 12px; padding-top: 14px; }
-.lp-logo { width: 28%; max-width: 104px; flex: none; }
+/* 一番上：ロゴ（印として小さく）、活字のイベント名、入場無料の丸。主役はゲストなので、イベント名は小さめに添える。 */
+.lp-top { display: flex; align-items: center; gap: 10px; padding-top: 14px; }
+.lp-logo { width: 21%; max-width: 84px; flex: none; }
+/* ロゴと丸のあいだに収まる、いちばん大きい文字にする（本文の幅の79% − 丸とすき間114px を、8文字で割る）。 */
+.lp-name { font-size: min(calc(((100vw - 40px) * 0.79 - 114px) / 8), 22px); font-weight: 900; line-height: 1.3; white-space: nowrap; }
+.lp-name small { display: block; font-size: 0.72em; font-weight: 900; }
 .lp-top .badge { width: 84px; height: 84px; margin: 0 4px 0 auto; box-shadow: 3px 3px 0 var(--kon); }
 .lp-top .badge b { font-size: 20.5px; }
 .lp-top .badge span { font-size: 9px; margin-top: 2px; }
@@ -458,10 +467,11 @@ mark, .h2 span {
     align-items: center;
     padding-top: 32px;
   }
-  .hero-title { width: 42%; }
-  .badge { width: 128px; height: 128px; margin-top: 6px; box-shadow: 5px 5px 0 var(--kon); }
-  .badge b { font-size: 32px; }
-  .badge span { font-size: 12px; margin-top: 4px; }
+  .hero-logo { width: 26%; }
+  .badge { width: 112px; height: 112px; margin: 0 0 0 auto; box-shadow: 4px 4px 0 var(--kon); }
+  .badge b { font-size: 28px; }
+  .badge span { font-size: 11px; margin-top: 3px; }
+  .hero-top { max-width: 460px; }
   .when { margin-top: 20px; padding: 14px 22px 16px; max-width: 460px; }
   .when-big { gap: 12px; min-height: 84px; }
   .when-year { font-size: 15px; padding-bottom: 15px; }
@@ -472,9 +482,9 @@ mark, .h2 span {
   .place { font-size: 16px; margin-top: 10px; padding-top: 11px; }
   .place small { font-size: 14.5px; }
   .tag { font-size: 13px; }
-  /* 広い画面では幅が足りるので、2行に分けた文言も1行で見せる。 */
-  .hero-what, .hero-what.is-2 { font-size: 31px; line-height: 1.5; margin-top: 18px; }
-  .hero-what.is-2 br { display: none; }
+  /* 左の段の幅は（画面の幅 − 左右の余白88px − 段のすき間56px）÷ 2。その幅に1行で収まる大きさにする。 */
+  .hero-name { font-size: min(calc((100vw - 144px) / 20.1), 46px); margin-top: 14px; }
+  .hero-what { font-size: min(calc((100vw - 152px) / 30.2), 30px); margin-top: 6px; }
   .hero-sub { font-size: 16px; margin-top: 5px; }
   .present { font-size: 15.5px; margin-top: 10px; }
   .hero .btn { margin-top: 20px; max-width: 460px; }
@@ -533,9 +543,11 @@ mark, .h2 span {
   .foot-links { font-size: 15px; }
 
   /* ゲストLP：左に主役の写真、右に名前・日時・紹介文 */
-  .lp-top { padding-top: 22px; gap: 20px; }
-  .lp-logo { max-width: 118px; }
-  .lp-top .badge { width: 96px; height: 96px; margin: 0; box-shadow: 4px 4px 0 var(--kon); }
+  .lp-top { padding-top: 22px; gap: 16px; }
+  .lp-logo { max-width: 92px; }
+  .lp-name { font-size: 27px; }
+  .lp-name small { display: inline; font-size: 0.6em; margin-left: 0.35em; }
+  .lp-top .badge { width: 96px; height: 96px; margin: 0 0 0 12px; box-shadow: 4px 4px 0 var(--kon); }
   .lp-top .badge b { font-size: 23.5px; }
   .lp-top .badge span { font-size: 10px; }
   .lp-label { font-size: 19px; margin: 14px 0 20px; }
@@ -561,10 +573,10 @@ mark, .h2 span {
 /* 背の低い広い画面（ノートパソコン）でも、最初の画面に診断のボタンまで入れる。 */
 @media (min-width: 900px) and (max-height: 740px) {
   .hero { padding-top: 20px; }
-  .hero-title { width: 32%; }
-  .badge { width: 104px; height: 104px; margin-top: 2px; }
-  .badge b { font-size: 26px; }
-  .badge span { font-size: 10.5px; margin-top: 3px; }
+  .hero-logo { width: 22%; }
+  .badge { width: 96px; height: 96px; }
+  .badge b { font-size: 24px; }
+  .badge span { font-size: 10px; margin-top: 2px; }
   .when { margin-top: 12px; padding: 9px 20px 11px; }
   .when-big { min-height: 68px; }
   .when-md { font-size: 72px; }
@@ -572,7 +584,8 @@ mark, .h2 span {
   .when-wd { width: 54px; height: 54px; font-size: 15px; margin-bottom: 5px; }
   .when-time { font-size: 23px; margin-top: 0; }
   .place { margin-top: 7px; padding-top: 8px; }
-  .hero-what, .hero-what.is-2 { font-size: 27px; margin-top: 10px; }
+  .hero-name { font-size: min(calc((100vw - 144px) / 20.1), 40px); margin-top: 8px; }
+  .hero-what { font-size: min(calc((100vw - 152px) / 30.2), 26px); margin-top: 4px; }
   .hero-sub { font-size: 15px; margin-top: 3px; }
   .present { margin-top: 6px; }
   .hero .btn { margin-top: 14px; padding: 12px 16px 10px; }
@@ -581,11 +594,12 @@ mark, .h2 span {
 /* さらに背の低い窓（高さ640px以下）。ロゴと余白を詰めて、ボタンまで入れる。 */
 @media (min-width: 900px) and (max-height: 640px) {
   .hero { padding-top: 12px; }
-  .hero-title { width: 25%; }
-  .badge { width: 88px; height: 88px; }
-  .badge b { font-size: 21.5px; }
-  .badge span { font-size: 9.5px; margin-top: 2px; }
-  .hero-what, .hero-what.is-2 { font-size: 24px; margin-top: 6px; }
+  .hero-logo { width: 18%; }
+  .badge { width: 80px; height: 80px; }
+  .badge b { font-size: 19.5px; }
+  .badge span { font-size: 9px; margin-top: 2px; }
+  .hero-name { font-size: min(calc((100vw - 144px) / 20.1), 34px); margin-top: 5px; }
+  .hero-what { font-size: min(calc((100vw - 152px) / 30.2), 23px); margin-top: 3px; }
   .hero-sub { font-size: 14.5px; margin-top: 2px; }
   .when { margin-top: 8px; padding: 7px 18px 9px; }
   .when-big { min-height: 60px; }
