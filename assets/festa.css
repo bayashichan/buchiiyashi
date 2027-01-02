@@ -1,12 +1,13 @@
 /* =====================================================================
    ぶち癒しフェスタ 公開ページの見た目「手づくりのチラシ」
-   （トップの下書き /new/ から使いはじめる。ゲストLP /lp/ はまだ assets/site.css）
+   （トップの下書き /new/ と、ゲストLP /lp/ が使う。四神診断 /shijin/ は別の見た目）
 
    決まりごと
    - 色は4つだけ：生成り（地）、黄、赤、紺。グラデーションやぼかした影は使わない。
    - 文字は丸ゴシック（Zen Maru Gothic）の中太と極太の2種類。ページに出る文字だけに
      絞ったものを assets/fonts/ に置いてある。文章を大きく変えたら作り直す
      （tools/subset-fonts.py）。
+   - 最初の画面で目が止まる場所は1つ（日時と会場の囲み）。太い文字を並べすぎない。
    - 「元気」は、大きな日付・黄色いマーカーの見出し・貼ったように少し傾けた写真で出す。
      傾けるのは写真と丸い札だけ。文字や囲みは傾けない。動きは足さない。
    - スマホの幅を基準に1列で組む。広い画面（900px以上）では2段にする。
@@ -122,16 +123,21 @@ b, strong { font-weight: 900; }
 .badge b { font-size: 29px; letter-spacing: 0.06em; line-height: 1.12; }
 .badge span { font-size: 11px; line-height: 1.2; margin-top: 4px; }
 
-.hero-lead { font-size: 19px; font-weight: 900; line-height: 1.6; margin-top: 16px; }
-
 /* 黄色いマーカー。塗りは下4割だけ。 */
 mark, .h2 span {
   color: inherit;
   background: linear-gradient(transparent 58%, var(--ki) 58%);
 }
 
-/* 大きな日付。設定の日付が読めないときは、.when-plain に元の書き方のまま出す。 */
-.when { margin-top: 16px; }
+/* 日時と会場の囲み。最初の画面で目が止まる場所を、ここ1つにする。
+   ロゴと下の文章のあいだを、この囲みの線で区切る。 */
+.when {
+  margin-top: 16px;
+  padding: 10px 14px 12px;
+  background: var(--white);
+  border: 3px solid var(--kon);
+  border-radius: 14px;
+}
 .when-big { display: flex; align-items: flex-end; gap: 10px; min-height: 71px; }
 .when-year { font-size: 13px; font-weight: 900; line-height: 1.25; padding-bottom: 13px; }
 .when-md { font-size: 74px; font-weight: 900; line-height: 0.95; letter-spacing: -0.02em; color: var(--aka); }
@@ -152,8 +158,21 @@ mark, .h2 span {
   justify-content: center;
 }
 .when-wd:empty { display: none; }
-.when-plain { font-size: 21px; font-weight: 900; line-height: 1.5; }
-.when-time { font-size: 23px; font-weight: 900; line-height: 1.5; margin-top: 4px; }
+/* 設定の日付が読めない書き方のときだけ見せる（ふだんは読み上げ用）。 */
+.when-plain {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  font-size: 21px;
+  font-weight: 900;
+  line-height: 1.5;
+}
+.event-plain-date .when-big { display: none; }
+.event-plain-date .when-plain { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; }
+.when-time { font-size: 23px; font-weight: 900; line-height: 1.5; margin-top: 2px; }
 
 .tag {
   display: inline-block;
@@ -168,10 +187,16 @@ mark, .h2 span {
   vertical-align: 0.08em;
 }
 
-.place { font-size: 15px; font-weight: 900; line-height: 1.6; margin-top: 10px; }
+.place { font-size: 14.5px; font-weight: 900; line-height: 1.6; margin-top: 8px; padding-top: 9px; border-top: 2px dashed var(--dash); }
 .place small { display: block; font-size: 13px; font-weight: 500; }
+/* 会場名は空白のところで折り返す（「台東 / 館4階」のように切れないようにする）。 */
+.place [data-event="place"] { word-break: keep-all; overflow-wrap: anywhere; }
 
-.present { font-size: 14px; font-weight: 900; line-height: 1.6; margin-top: 10px; }
+/* 囲みの下：どんなイベントかを2行で。太い文字はマーカーの部分だけにして、日付と張り合わせない。 */
+.hero-lead { font-size: 15.5px; line-height: 1.7; margin-top: 14px; }
+.hero-lead mark { font-weight: 900; }
+
+.present { font-size: 13.5px; font-weight: 900; line-height: 1.6; margin-top: 4px; }
 .present::before { content: "★"; color: var(--aka); margin-right: 4px; }
 
 .hero-note { font-size: 16px; font-weight: 900; margin-top: 18px; }
@@ -202,21 +227,22 @@ mark, .h2 span {
 
 /* 背の低い画面（小さな端末、アプリ内ブラウザ）でも、最初の画面に診断のボタンまで入れる。 */
 @media (max-height: 700px) and (max-width: 899px) {
-  .hero { padding-top: 14px; }
-  .hero-title { width: 44%; }
-  .badge { width: 98px; height: 98px; margin-top: 2px; }
-  .badge b { font-size: 24px; }
-  .badge span { font-size: 10px; margin-top: 2px; }
-  .hero-lead { font-size: 17px; line-height: 1.5; margin-top: 10px; }
-  .when { margin-top: 10px; }
-  .when-big { min-height: 56px; }
-  .when-md { font-size: 58px; }
-  .when-year { padding-bottom: 9px; }
-  .when-wd { width: 48px; height: 48px; font-size: 13.5px; margin-bottom: 3px; }
-  .when-time { font-size: 20px; margin-top: 2px; }
-  .place { font-size: 14px; margin-top: 6px; }
-  .present { font-size: 13px; margin-top: 6px; }
-  .btn { margin-top: 14px; padding: 12px 12px 10px; font-size: 18px; }
+  .hero { padding-top: 12px; }
+  .hero-title { width: 40%; }
+  .badge { width: 92px; height: 92px; margin-top: 2px; }
+  .badge b { font-size: 22.5px; }
+  .badge span { font-size: 9.5px; margin-top: 2px; }
+  .when { margin-top: 10px; padding: 7px 12px 8px; }
+  .when-big { min-height: 54px; }
+  .when-md { font-size: 56px; }
+  .when-year { padding-bottom: 8px; }
+  .when-wd { width: 46px; height: 46px; font-size: 13px; margin-bottom: 3px; }
+  .when-time { font-size: 19px; margin-top: 0; }
+  .place { font-size: 13.5px; margin-top: 5px; padding-top: 6px; }
+  .place small { font-size: 12.5px; }
+  .hero-lead { font-size: 14.5px; line-height: 1.6; margin-top: 9px; }
+  .present { font-size: 13px; margin-top: 2px; }
+  .hero .btn { margin-top: 12px; padding: 11px 12px 9px; font-size: 18px; }
 }
 
 /* ---------- 見出しと本文 ---------- */
@@ -344,6 +370,58 @@ mark, .h2 span {
 .foot-links { font-size: 14px; font-weight: 900; line-height: 2.3; margin-bottom: 14px; }
 .foot-links a { display: inline-block; padding: 0 8px; }
 
+/* =====================================================================
+   ゲストLP（/lp/）で使うもの
+   .guest-main の中が主役（写真を大きく、紹介文まで出す）。
+   .guest-others の中は小さな札になる（紹介文は出さない）。
+   同じHTMLを入れる場所で見え方が決まる（/lp/ は ?g= で主役を入れ替える）。
+   ===================================================================== */
+
+/* 一番上：ロゴと入場無料の丸 */
+.lp-top { display: flex; align-items: center; gap: 12px; padding-top: 14px; }
+.lp-logo { width: 28%; max-width: 104px; flex: none; }
+.lp-top .badge { width: 84px; height: 84px; margin: 0 4px 0 auto; box-shadow: 3px 3px 0 var(--kon); }
+.lp-top .badge b { font-size: 20.5px; }
+.lp-top .badge span { font-size: 9px; margin-top: 2px; }
+
+.lp-label { font-size: 15px; font-weight: 900; line-height: 1.5; margin: 8px 0 12px; }
+.lp-label span { padding: 0 4px; background: linear-gradient(transparent 58%, var(--ki) 58%); }
+
+.guest-main .guest {
+  grid-template-columns: 40% minmax(0, 1fr);
+  column-gap: 16px;
+  align-content: start;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+.guest-main .guest-photo {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  align-self: start;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 5;
+  border-radius: 0;
+  border: 6px solid var(--white);
+  box-shadow: 4px 4px 0 var(--kon);
+  transform: rotate(-2deg);
+}
+/* 顔が右寄りの写真 */
+.guest-photo.pos-right { object-position: 94% top; }
+.guest-main .guest-name { grid-column: 2; align-self: end; font-size: clamp(24px, 7.6vw, 30px); line-height: 1.3; }
+.guest-main .guest-name small { font-size: 0.5em; }
+.guest-main .guest-title { grid-column: 2; align-self: start; font-size: 12.5px; margin-top: 4px; }
+.guest-main .guest-short { display: none; }
+.lp-info, .guest-main .guest-bio { grid-column: 1 / -1; }
+.lp-info { margin-top: 8px; }
+.guest-main .guest-bio { font-size: 15px; line-height: 1.85; margin-top: 22px; }
+.guest-main .guest-bio p + p { margin-top: 0.6em; }
+.guest-others .guest-bio { display: none; }
+
+.text .voice { margin-top: 18px; }
+
 /* ---------- 開催情報の切り替え（assets/event.js が <html> に付けるクラス） ---------- */
 .ev-fallback, .ev-past { display: none; }
 .event-failed .ev-live, .event-past .ev-live { display: none; }
@@ -377,19 +455,18 @@ mark, .h2 span {
   .badge { width: 128px; height: 128px; margin-top: 6px; box-shadow: 5px 5px 0 var(--kon); }
   .badge b { font-size: 32px; }
   .badge span { font-size: 12px; margin-top: 4px; }
-  .hero-lead { font-size: 22px; margin-top: 16px; }
-  .sp-br { display: none; }
-  .when { margin-top: 14px; }
+  .when { margin-top: 20px; padding: 14px 22px 16px; max-width: 460px; }
   .when-big { gap: 12px; min-height: 84px; }
   .when-year { font-size: 15px; padding-bottom: 15px; }
   .when-md { font-size: 88px; }
   .when-wd { width: 64px; height: 64px; font-size: 17px; margin-bottom: 7px; }
   .when-plain { font-size: 28px; }
-  .when-time { font-size: 27px; margin-top: 4px; }
-  .place { font-size: 17px; margin-top: 10px; }
+  .when-time { font-size: 27px; margin-top: 2px; }
+  .place { font-size: 16px; margin-top: 10px; padding-top: 11px; }
   .place small { font-size: 14.5px; }
   .tag { font-size: 13px; }
-  .present { font-size: 15.5px; margin-top: 8px; }
+  .hero-lead { font-size: 18px; margin-top: 18px; }
+  .present { font-size: 15.5px; margin-top: 4px; }
   .hero .btn { margin-top: 20px; max-width: 460px; }
   .hero-photo { transform: rotate(2deg); border-width: 10px; box-shadow: 7px 7px 0 var(--kon); }
 
@@ -407,6 +484,7 @@ mark, .h2 span {
   .photos2 img { border-width: 8px; box-shadow: 5px 5px 0 var(--kon); }
 
   .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+  .cards.cards-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 800px; }
   /* 主催者の思い：左に文章、右に主催のお二人 */
   .host { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 48px; align-items: start; }
   .host .cards { grid-template-columns: 1fr; gap: 14px; }
@@ -443,23 +521,48 @@ mark, .h2 span {
 
   .foot { margin-top: 100px; padding: 36px 0 52px; font-size: 13.5px; }
   .foot-links { font-size: 15px; }
+
+  /* ゲストLP：左に主役の写真、右に名前・日時・紹介文 */
+  .lp-top { padding-top: 22px; gap: 20px; }
+  .lp-logo { max-width: 118px; }
+  .lp-top .badge { width: 96px; height: 96px; margin: 0; box-shadow: 4px 4px 0 var(--kon); }
+  .lp-top .badge b { font-size: 23.5px; }
+  .lp-top .badge span { font-size: 10px; }
+  .lp-label { font-size: 19px; margin: 14px 0 20px; }
+  .guest-main .guest {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    grid-template-rows: auto auto auto 1fr;
+    column-gap: 64px;
+  }
+  .guest-main .guest-photo {
+    grid-row: 1 / span 4;
+    justify-self: end;
+    max-width: 400px;
+    border-width: 10px;
+    box-shadow: 7px 7px 0 var(--kon);
+  }
+  .guest-main .guest-name { align-self: start; font-size: 46px; line-height: 1.25; }
+  .guest-main .guest-title { font-size: 15px; margin-top: 6px; }
+  .lp-info, .guest-main .guest-bio { grid-column: 2; }
+  .lp-info { margin-top: 0; }
+  .guest-main .guest-bio { font-size: 16.5px; margin-top: 22px; max-width: 560px; }
 }
 
 /* 背の低い広い画面（ノートパソコン）でも、最初の画面に診断のボタンまで入れる。 */
 @media (min-width: 900px) and (max-height: 740px) {
-  .hero { padding-top: 22px; }
-  .hero-title { width: 34%; }
-  .badge { width: 108px; height: 108px; margin-top: 2px; }
-  .badge b { font-size: 27px; }
+  .hero { padding-top: 20px; }
+  .hero-title { width: 32%; }
+  .badge { width: 104px; height: 104px; margin-top: 2px; }
+  .badge b { font-size: 26px; }
   .badge span { font-size: 10.5px; margin-top: 3px; }
-  .hero-lead { font-size: 20px; margin-top: 12px; }
-  .when { margin-top: 10px; }
-  .when-big { min-height: 70px; }
-  .when-md { font-size: 74px; }
+  .when { margin-top: 12px; padding: 9px 20px 11px; }
+  .when-big { min-height: 68px; }
+  .when-md { font-size: 72px; }
   .when-year { padding-bottom: 12px; }
-  .when-wd { width: 56px; height: 56px; font-size: 15px; margin-bottom: 5px; }
-  .when-time { font-size: 24px; margin-top: 2px; }
-  .place { margin-top: 8px; }
-  .present { margin-top: 6px; }
-  .hero .btn { margin-top: 16px; padding: 13px 16px 11px; }
+  .when-wd { width: 54px; height: 54px; font-size: 15px; margin-bottom: 5px; }
+  .when-time { font-size: 23px; margin-top: 0; }
+  .place { margin-top: 7px; padding-top: 8px; }
+  .hero-lead { font-size: 16.5px; margin-top: 12px; }
+  .present { margin-top: 2px; }
+  .hero .btn { margin-top: 14px; padding: 12px 16px 10px; }
 }

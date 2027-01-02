@@ -8,7 +8,7 @@
   <meta property="og:title" content="スペシャルゲストのご案内 | ぶち癒しフェスタin東京">
   <meta property="og:description" content="浅草・入場無料。スペシャルゲストと開催日時のご案内です。">
   <meta property="og:type" content="website">
-  <meta name="theme-color" content="#fff7ed">
+  <meta name="theme-color" content="#fffaf0">
   <!-- 下書きのあいだは検索に出さない。広告の着地ページなので、公開後も外さなくてよい。 -->
   <meta name="robots" content="noindex">
 
@@ -40,26 +40,29 @@
     src="https://www.facebook.com/tr?id=1143852114505095&ev=PageView&noscript=1"
     /></noscript>
 
-  <link rel="stylesheet" href="/assets/site.css">
+  <!-- 見た目はトップと同じ「手づくりのチラシ」（assets/festa.css）。
+       書体（丸ゴシック）は、ページに出る文字だけに絞ったものを同梱している。
+       文章を大きく変えたら作り直す（tools/subset-fonts.py）。 -->
+  <link rel="preload" href="/assets/fonts/ZenMaruGothic-500.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/ZenMaruGothic-900.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/festa.css">
   <!-- 開催回・日時・会場は管理画面の設定から出す（このページには直接書かない）。 -->
   <script src="/assets/event.js"></script>
 </head>
 <body>
 <div class="wrap">
 
-  <header class="top">
-    <img class="top-logo" src="/assets/img/logo.png" width="720" height="562" alt="ぶち癒しフェスタin東京">
-    <p class="top-line ev-live">
-      <span data-event="round"></span> <span data-event="date"></span>
-      <small>浅草・入場無料</small>
-    </p>
-    <p class="top-line ev-fallback">浅草・入場無料</p>
-    <p class="top-line ev-past">この回は終了しました<small>次回の日程は公式LINEでお知らせします</small></p>
+  <header class="lp-top">
+    <img class="lp-logo" src="/assets/img/logo.png" width="720" height="562" alt="ぶち癒しフェスタin東京">
+    <p class="badge"><b>入場<br>無料</b><span>出入り自由</span></p>
   </header>
 
   <main>
-    <!-- ================= 1. ゲスト（主役の1人） ================= -->
-    <h1 class="section-label">スペシャルゲスト</h1>
+    <!-- ================= 1. ゲスト（主役の1人）と、日時・会場 =================
+         最初の画面に「誰が来るか・いつ・どこで・無料」を入れる。
+         日時と会場の囲み（#lp-info）は、主役のゲストの名前と紹介文のあいだに置く。
+         ?g= で主役が替わるときは、下のスクリプトがこの囲みも一緒に動かす。 -->
+    <h1 class="lp-label"><span>スペシャルゲスト</span></h1>
     <div class="guest-main" id="guest-main">
 
       <article class="guest" data-guest="yagyu">
@@ -67,6 +70,23 @@
         <h2 class="guest-name">柳生忠司<small>さん</small></h2>
         <p class="guest-title">霊能力者／YouTube「プロ霊能力者チャンネル」</p>
         <p class="guest-short">除霊・浄化の動画で親しまれている霊能力者。当日は、かんめいさんとの講演会に登壇されます。</p>
+
+        <div class="lp-info" id="lp-info">
+          <div class="when ev-live">
+            <p class="when-big" aria-hidden="true">
+              <span class="when-year"><span data-event="round"></span><br><span data-event="year"></span></span>
+              <span class="when-md" data-event="md"></span>
+              <span class="when-wd" data-event="wdLines"></span>
+            </p>
+            <p class="when-plain"><span data-event="round"></span> <span data-event="date"></span></p>
+            <p class="when-time" data-event="time"></p>
+            <p class="place"><span class="tag">会場</span><span data-event="place"></span><small id="access">銀座線 浅草駅 7番出口から徒歩約5分</small></p>
+          </div>
+          <p class="present ev-live">先着順来場者プレゼントあり</p>
+          <p class="hero-note ev-fallback">日時と会場は、公式LINEでお知らせしています。</p>
+          <p class="hero-note ev-past">この回は終了しました。<br>次回の日程は公式LINEでお知らせします。</p>
+        </div>
+
         <div class="guest-bio">
           <p>幼い頃から霊感があり、10歳で神道の修行の道へ。ご自身が極度の憑依体質であった経験を経て、除霊の道を歩まれてきました。これまでの指導実績は約5,000名。KADOKAWAより書籍も出版されています。</p>
           <p>YouTubeでは、除霊や浄化をテーマにした動画で多くの方に親しまれています。</p>
@@ -76,32 +96,7 @@
 
     </div>
 
-    <!-- ================= 2. 日時・会場・入場無料 ================= -->
-    <section class="block ev-live">
-      <h2 class="block-title">開催概要</h2>
-      <dl class="facts">
-        <div>
-          <dt>日時</dt>
-          <dd><strong data-event="date"></strong> <span data-event="time"></span></dd>
-        </div>
-        <div>
-          <dt>会場</dt>
-          <dd>
-            <span data-event="place"></span>
-            <small id="access">銀座線 浅草駅 7番出口から徒歩約5分</small>
-          </dd>
-        </div>
-        <div>
-          <dt>入場</dt>
-          <dd>無料・出入り自由<br>先着順来場者プレゼントあり</dd>
-        </div>
-      </dl>
-    </section>
-    <section class="block ev-fallback">
-      <p>日時と会場は、公式LINEでお知らせしています。</p>
-    </section>
-
-    <!-- ================= 3. 四神診断への案内 ================= -->
+    <!-- ================= 2. 四神診断への案内 ================= -->
     <section class="block">
       <div class="cta">
         <h2 class="cta-title">来る前に、四神診断</h2>
@@ -113,16 +108,16 @@
         </a>
       </div>
 
-      <!-- ================= 4. 診断をしない人のための小さな道 ================= -->
+      <!-- 診断をしない人のための小さな道 -->
       <a class="sub-link" id="link-line" href="https://lin.ee/zbT55QS" target="_blank" rel="noopener">
         診断はせずに、LINEで開催のお知らせだけ受け取る
       </a>
     </section>
 
-    <!-- ================= 5. ほかのゲスト ================= -->
+    <!-- ================= 3. ほかのゲスト ================= -->
     <section class="block">
-      <h2 class="block-title">ほかのゲスト</h2>
-      <div class="guest-others" id="guest-others">
+      <h2 class="h2"><span>ほかのゲスト</span></h2>
+      <div class="cards cards-2 guest-others" id="guest-others">
 
         <article class="guest" data-guest="takako">
           <img class="guest-photo" src="/assets/img/guest-takako.jpg" width="768" height="960" alt="TAKAKOさん" loading="lazy">
@@ -137,7 +132,7 @@
         </article>
 
         <article class="guest" data-guest="apollon">
-          <img class="guest-photo is-wide" src="/assets/img/guest-apollon.jpg" width="640" height="400" alt="アポロン山崎さん" loading="lazy">
+          <img class="guest-photo pos-right" src="/assets/img/guest-apollon.jpg" width="640" height="400" alt="アポロン山崎さん" loading="lazy">
           <h2 class="guest-name">アポロン山崎<small>さん</small></h2>
           <p class="guest-title">吉本興業所属の占い芸人</p>
           <p class="guest-short">テレビ・ラジオ・雑誌に出演。鑑定人数は8万人以上。</p>
@@ -150,26 +145,35 @@
       </div>
     </section>
 
-    <!-- ================= 6. 会場の写真と、来場者の声 ================= -->
+    <!-- ================= 4. 会場の写真と、来場者の声 ================= -->
     <section class="block">
-      <figure class="photo">
-        <img src="/assets/img/venue.jpg" width="1000" height="750" alt="ブースが並ぶ会場の様子" loading="lazy">
-        <figcaption>占い・ヒーリング・ボディケアなど、150以上のブースが集まります。</figcaption>
-      </figure>
-      <!-- 来場者アンケートの原文。掲載してよいかは持ち主に確認中（shijin/README.md「まだ決まっていないこと」）。 -->
-      <blockquote class="voice">
-        1番楽しみにしていた柳生さんとかんめいさんの対談が最高でした
-        <cite>第6回 来場者アンケートより</cite>
-      </blockquote>
+      <h2 class="h2"><span>どんなイベント？</span></h2>
+      <div class="about-body">
+        <div class="text">
+          <p>占い・ヒーリング・ボディケアなど、150以上のブースが集まります。入場無料、出入り自由です。</p>
+          <!-- 来場者アンケートの原文。掲載してよいかは持ち主に確認中（shijin/README.md「まだ決まっていないこと」）。 -->
+          <blockquote class="voice">
+            1番楽しみにしていた柳生さんとかんめいさんの対談が最高でした
+            <cite>第6回 来場者アンケートより</cite>
+          </blockquote>
+        </div>
+        <div class="about-photos">
+          <figure class="print">
+            <img src="/assets/img/venue.jpg" width="1000" height="750" alt="ブースが並ぶ会場の様子" loading="lazy">
+          </figure>
+        </div>
+      </div>
     </section>
   </main>
 
-  <footer class="foot">
+</div>
+
+<footer class="foot">
+  <div class="wrap">
     ぶち癒しフェスタin東京<br>
     主催：アーキエンジェルハピネス協会
-  </footer>
-
-</div>
+  </div>
+</footer>
 
 <script>
 (function () {
@@ -182,8 +186,11 @@
   var others = document.getElementById("guest-others");
   var chosen = others.querySelector('[data-guest="' + main + '"]');
   if (chosen) {
+    // 日時と会場の囲みも、新しい主役の名前と紹介文のあいだへ動かす。
+    var info = document.getElementById("lp-info");
     others.insertBefore(mainBox.firstElementChild, others.firstElementChild);
     mainBox.appendChild(chosen);
+    chosen.insertBefore(info, chosen.querySelector(".guest-bio"));
     var photo = chosen.querySelector(".guest-photo");
     photo.loading = "eager";
   }

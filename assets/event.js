@@ -11,6 +11,7 @@
      <span data-event="year"></span>      2027年
      <span data-event="md"></span>        2.23（大きく見せる日付）
      <span data-event="wd"></span>        火・祝（設定のかっこの中をそのまま。計算で曜日を足さない）
+     <span data-event="wdLines"></span>   火と祝を1行ずつ（曜日の丸の中に縦に並べる用）
      <span data-event="round"></span>     第7回
      <span data-event="place"></span>     東京都立産業貿易センター 台東館4階
      <span data-event="title"></span>     第7回 ぶち癒しフェスタin東京
@@ -19,6 +20,8 @@
      event-ready   設定を読めた
      event-failed  設定を読めなかった（日時の欄は出さず、LINEでの案内に切り替える）
      event-past    開催日を過ぎている（「終了しました」の案内に切り替える）
+     event-plain-date  設定の日付が「2027年2月23日（火・祝）」の形で読めない
+                       （大きな日付 .when-big は出さず、設定の文字のまま .when-plain に出す）
 
    JavaScript から使うときは window.buchiEvent（Promise）を待つ。
    上の項目のほかに、次のものが入っている。
@@ -99,6 +102,7 @@
       year: ymd ? ymd[1] + "年" : "",
       md: ymd ? (+ymd[2]) + "." + (+ymd[3]) : "",
       wd: paren ? paren[1] : "",
+      wdLines: paren ? paren[1].split("・").join("\n") : "",
       place: place,
       title: (round ? round + " " : "") + "ぶち癒しフェスタin東京",
       isPast: isPast,
@@ -117,6 +121,7 @@
     }
     var root = document.documentElement;
     root.classList.add("event-ready");
+    if (!ev.md) root.classList.add("event-plain-date");
     if (ev.isPast) root.classList.add("event-past");
   }
 
