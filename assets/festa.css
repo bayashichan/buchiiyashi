@@ -613,7 +613,9 @@ mark, .h2 span {
    - 最初の画面で目が止まる場所は「探す」の囲み1つ。
    - 1件ごとに、写真・名前・一言PR・メニュー・リンクを、押さなくても見える形で並べる
      （催しのパンフレットの出展者一覧のように）。長くなる自己紹介だけ、押して開く。
-   - 160件以上並ぶので、1件ずつ囲まない。点線で区切る。写真は、貼ったように少し傾ける。
+   - 160件以上並ぶので、1件ずつ囲まない。点線で区切る。
+   - 出展者の写真は、切らず、傾けず、もとの縦横比のまま出す（持ち主の指示。傾きは見る人を不安にさせるため）。
+   - 絞ったあとも、名前の一覧から1件へ飛べるようにする（上に並んだ出展者ばかり見られないように）。
    - 出展者が書いた文章（名前・ひとこと・メニュー・自己紹介）は、端末の書体で出す。
      同梱の丸ゴシックはページの文字だけに絞ってあり、出展者の文章の漢字は入っていない。
      混ぜると1文の中で字の形が変わるので、出展者の文章はまるごと端末の書体にする。
@@ -717,18 +719,43 @@ mark, .h2 span {
 .ex-map img { display: block; width: 100%; height: auto; min-height: 120px; background: var(--cream); border: 2px solid var(--kon); }
 .ex-map-note { padding: 6px 14px 12px; font-size: 12.5px; line-height: 1.6; color: var(--muted); }
 
+/* 名前の一覧（押して開く）。いま出ている出展者の名前が並び、押すとその出展者へ飛ぶ。
+   絞り込むと開く。絞り込んでいないときは、閉じたまま置く（160件以上の名前が最初から並ばないように）。 */
+.ex-toc { margin-top: 14px; background: var(--white); border: 3px solid var(--kon); border-radius: 14px; }
+.ex-toc[hidden] { display: none; }
+.ex-toc > summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 11px 14px 10px; font-size: 15.5px; font-weight: 900; line-height: 1.5; cursor: pointer; list-style: none; }
+.ex-toc > summary::-webkit-details-marker { display: none; }
+.ex-toc > summary::after { content: "＋"; }
+.ex-toc[open] > summary::after { content: "－"; }
+.ex-toc > summary:focus-visible { outline: 3px solid var(--aka); outline-offset: 2px; border-radius: 10px; }
+.ex-toc-count { margin-right: auto; font-size: 13px; font-weight: 500; }
+.ex-toc-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; margin: 0 12px 10px; padding: 0; border-top: 2px dashed var(--dash); list-style: none; }
+.ex-toc-list li { border-bottom: 1px dashed var(--dash); }
+.ex-toc-list li[hidden] { display: none; }
+.ex-toc-list a { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 2px; font-size: 14px; line-height: 1.4; text-decoration: none; }
+.ex-toc-list a:focus-visible { outline: 3px solid var(--aka); outline-offset: -2px; }
+.ex-toc-no { flex: none; min-width: 26px; padding: 0 4px; background: var(--ki); border: 2px solid var(--kon); border-radius: 6px; font-size: 12.5px; font-weight: 900; line-height: 1.5; text-align: center; }
+
 /* 一覧：1件ごとに写真・名前・一言PR・メニュー・リンク。点線で区切る。
-   画面の外にある分は、近づくまで描かない（長い一覧でも最初の表示を軽くするため）。 */
+   名前の一覧から飛んだ先がずれないように、1件の高さは最初から決まるようにしている
+   （写真の枠の大きさを先に決めておく。画面の外の分を後から描く指定は使わない）。 */
 .ex-list { margin-top: 8px; border-top: 2px dashed var(--dash); }
 .ex {
   padding: 20px 0 22px;
   border-bottom: 2px dashed var(--dash);
-  content-visibility: auto;
-  contain-intrinsic-size: auto 400px;
+  scroll-margin-top: 6px;
 }
-.ex-name, .ex-pr, .ex-user {
+.ex-name, .ex-pr, .ex-user, .ex-toc-name {
   font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif;
   overflow-wrap: anywhere;
+}
+/* 名前の一覧から飛んできた1件。名前に黄色いマーカーを引く（2行になっても、1行ずつ引かれるように下線で描く）。 */
+.ex:target .ex-name {
+  text-decoration: underline;
+  text-decoration-color: var(--ki);
+  text-decoration-thickness: 0.5em;
+  text-underline-offset: -0.24em;
+  text-decoration-skip-ink: none;
 }
 
 /* 1件の一番上：席番号の札と、出展カテゴリ。どちらもないときは、この段ごと出さない。 */
@@ -738,7 +765,7 @@ mark, .h2 span {
 /* 席番号の札。会場図の番号と同じもの。申込シートに席番号が入った出展者にだけ付く。 */
 .ex-no {
   display: inline-block;
-  margin: 0 0 2px 4px;   /* 傾けた角が左へはみ出す分 */
+  margin: 0 0 2px;
   padding: 1px 12px 0;
   background: var(--ki);
   border: 3px solid var(--kon);
@@ -747,25 +774,30 @@ mark, .h2 span {
   font-size: 21px;
   font-weight: 900;
   line-height: 1.5;
-  transform: rotate(-1.5deg);
   overflow-wrap: anywhere;
 }
 .ex-no small { margin-right: 7px; font-size: 12px; font-weight: 900; }
 
 /* 上の段：写真と、名前・一言PR。写真がないときは、文字が幅いっぱいになる。 */
-.ex-head { display: flex; align-items: flex-start; gap: 16px; }
-.ex-photo {
-  flex: none;
-  width: 112px;
-  height: 112px;
-  object-fit: cover;
+.ex-head { display: flex; align-items: flex-start; gap: 14px; }
+/* 写真は、切らず、傾けず、もとの縦横比のまま出す。
+   正方形の枠の大きさを先に決めておき、写真はその中に収まる大きさで左上に置く。
+   正方形の写真は枠いっぱい、横長の写真は幅いっぱい、縦長の写真は高さいっぱいになる。
+   枠を先に決めるのは、写真が読み込まれたときに下の文字が動かないようにするため
+   （動くと、名前の一覧から飛んだ先がずれる）。 */
+.ex-photo { flex: none; display: flex; align-items: flex-start; justify-content: flex-start; width: 125px; height: 125px; }
+.ex-photo img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: calc(100% - 3px);     /* 影（3px）の分。白いふちは大きさに含む */
+  max-height: calc(100% - 3px);
   background: var(--white);
   border: 4px solid var(--white);
   box-shadow: 3px 3px 0 var(--kon);
-  transform: rotate(-2deg);
-  margin-left: 4px;   /* 傾けた角が左へはみ出す分 */
+  opacity: 0;                      /* 読み込めるまでは、ふちと影も出さない */
 }
-.ex:nth-child(even) .ex-photo { transform: rotate(1.6deg); }
+.ex-photo img.is-in { opacity: 1; }
 .ex-head-text { flex: 1; min-width: 0; }
 .ex-tags { line-height: 1.4; margin-bottom: 5px; }
 .ex-tags .tag { vertical-align: 0; }
@@ -879,6 +911,11 @@ mark, .h2 span {
   .ex-group { margin-top: 14px; }
   .ex-group-label { font-size: 13px; }
   .ex-map { margin: 0 0 20px; }
+  .ex-toc { margin: 0 0 20px; }
+  .ex-toc > summary { font-size: 16.5px; padding: 13px 18px 12px; }
+  .ex-toc-count { font-size: 14px; }
+  .ex-toc-list { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 18px; margin: 0 16px 12px; }
+  .ex-toc-list a { min-height: 40px; font-size: 14.5px; }
   .ex-map > summary { font-size: 16.5px; padding: 13px 18px 12px; }
   .ex-map a { margin: 0 16px; }
   .ex-map-note { padding: 8px 18px 14px; font-size: 13.5px; }
@@ -888,9 +925,10 @@ mark, .h2 span {
   .ex-cat { font-size: 13.5px; }
   .ex-count { font-size: 15px; }
   .ex-list { margin-top: 0; }
-  .ex { padding: 26px 0 28px; contain-intrinsic-size: auto 360px; }
+  .ex { padding: 26px 0 28px; }
   .ex-head { gap: 22px; }
-  .ex-photo { width: 148px; height: 148px; border-width: 5px; box-shadow: 4px 4px 0 var(--kon); }
+  .ex-photo { width: 164px; height: 164px; }
+  .ex-photo img { max-width: calc(100% - 4px); max-height: calc(100% - 4px); border-width: 5px; box-shadow: 4px 4px 0 var(--kon); }
   .ex-name { font-size: 21px; }
   .ex-pr { font-size: 15.5px; }
   .ex-label { font-size: 13px; }
@@ -899,7 +937,7 @@ mark, .h2 span {
   .ex-links a { font-size: 15px; padding: 9px 18px 8px; }
   .ex-more > summary { font-size: 14.5px; }
   .ex-genres { font-size: 14.5px; }
-  .ex-back { display: none; }
+  .ex-back:not(.is-toc) { display: none; }
   .ex-state, .ex-empty { font-size: 16px; padding: 24px 26px; max-width: 640px; }
   .ex-empty { margin-top: 0; }
   .ex-state .btn, .ex-empty .btn { max-width: 360px; }

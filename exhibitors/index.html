@@ -118,6 +118,11 @@
           <a id="mapLink" target="_blank" rel="noopener"><img id="mapImg" alt="会場図（席番号の配置）"></a>
           <p class="ex-map-note">図を押すと、大きく開きます。</p>
         </details>
+        <!-- 名前の一覧。いま出ている出展者の名前が並び、押すとその出展者へ飛ぶ。中身は script.js が作る。 -->
+        <details class="ex-toc" id="toc">
+          <summary>名前の一覧から選ぶ<span class="ex-toc-count" id="tocCount"></span></summary>
+          <ul class="ex-toc-list" id="tocList"></ul>
+        </details>
         <div class="ex-list" id="list"></div>
         <div class="ex-empty" id="empty" hidden>
           <b>見つかりませんでした</b>
@@ -146,7 +151,7 @@
 
 </div>
 
-<!-- スマホで読み進めたあとに出る。押すと「探す」へ戻る。 -->
+<!-- 読み進めたあとに出る。押すと「探す」へ戻る（名前の一覧を開いているときは、名前の一覧へ戻る）。 -->
 <button class="ex-back" id="back" type="button" hidden>探すへ戻る</button>
 
 <footer class="foot">
