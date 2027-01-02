@@ -78,12 +78,14 @@
   <header class="hero">
     <div class="hero-main">
       <div class="hero-top">
-        <h1 class="hero-title"><img src="/assets/img/logo.png" width="720" height="562" alt="ぶち癒しフェスタin東京"></h1>
+        <!-- ロゴは印。名前はすぐ下の h1 に活字で書いてあるので、読み上げでは飛ばす（alt は空）。 -->
+        <p class="hero-logo"><img src="/assets/img/logo.png" width="720" height="562" alt=""></p>
         <p class="badge"><b>入場<br>無料</b><span>出入り自由</span></p>
       </div>
-      <!-- 何のイベントかを、ロゴのすぐ下に大きく。その下に中身を小さく1行で。
-           文言は持ち主と相談中（候補は new/README.md）。 -->
-      <p class="hero-what is-2"><mark>スピリチュアルと</mark><br><mark>癒しのイベント</mark></p>
+      <!-- イベント名を活字で大きく。すぐ下に、何のイベントかを1行で。その下に中身を小さく1行で。
+           （並べ方と文言の経緯は new/README.md） -->
+      <h1 class="hero-name">ぶち癒しフェスタ<small>in 東京</small></h1>
+      <p class="hero-what"><mark>スピリチュアルと癒しのイベント</mark></p>
       <p class="hero-sub">占い・ヒーリング・ボディケアなど<b>150以上のブース</b></p>
 
       <!-- 日時と会場の囲み。大きな日付は設定から出す。
